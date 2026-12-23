@@ -1,19 +1,36 @@
-{
+﻿{
   "manifest_version": 3,
-  "name": "抖包选品辅助 (Local Rust Edition)",
+  "name": "抖包选品辅助 (Local Rust)",
   "short_name": "抖包选品Rust",
-  "version": "1.0.0",
-  "description": "开源本地版选品与千川辅助扩展：连接本地 cli-anything-doubao Rust 后端，支持百应/罗盘/抖音/考古加选品采集、素材合规预检、高危达人判定与千川保本 ROI 计算。",
+  "version": "2.9.19",
+  "description": "在巨量百应/罗盘/抖音/考古加页面采集商品与带货视频，支持高危达人判定、批量添加素材、素材库管理与版本自动更新。",
   "minimum_chrome_version": "111",
-  "permissions": ["storage", "activeTab", "downloads", "cookies"],
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "permissions": [
+    "storage",
+    "activeTab",
+    "scripting",
+    "downloads",
+    "alarms",
+    "tabs",
+    "debugger",
+    "cookies"
+  ],
   "host_permissions": [
-    "http://127.0.0.1/*",
-    "http://localhost/*",
     "https://buyin.jinritemai.com/*",
     "https://compass.jinritemai.com/*",
-    "https://qianchuan.jinritemai.com/*",
-    "https://www.douyin.com/*",
-    "https://www.kaogujia.com/*"
+    "https://www.kaogujia.com/*",
+    "https://service.kaogujia.com/*",
+    "https://www.doubao-ai.cc/*",
+    "https://*.doubao-ai.cc/*",
+    "http://127.0.0.1/*",
+    "http://localhost/*",
+    "https://*.jinritemai.com/*"
   ],
   "background": {
     "service_worker": "src/background.js",
@@ -21,23 +38,118 @@
   },
   "content_scripts": [
     {
-      "matches": ["https://qianchuan.jinritemai.com/*"],
-      "js": ["src/qianchuan-roi.js"],
-      "run_at": "document_idle"
+      "matches": [
+        "https://buyin.jinritemai.com/*"
+      ],
+      "js": [
+        "src/bridge.js"
+      ],
+      "run_at": "document_start",
+      "world": "MAIN",
+      "all_frames": false
     },
     {
       "matches": [
-        "https://buyin.jinritemai.com/*",
-        "https://compass.jinritemai.com/*",
-        "https://www.douyin.com/*",
+        "https://buyin.jinritemai.com/*"
+      ],
+      "js": [
+        "src/video-probe.js",
+        "src/content.js",
+        "src/stats-panel.js"
+      ],
+      "run_at": "document_idle",
+      "all_frames": false
+    },
+    {
+      "matches": [
+        "https://compass.jinritemai.com/*"
+      ],
+      "js": [
+        "src/compass-quota-hook.js"
+      ],
+      "run_at": "document_start",
+      "world": "MAIN",
+      "all_frames": true
+    },
+    {
+      "matches": [
+        "https://compass.jinritemai.com/*"
+      ],
+      "js": [
+        "src/video-probe.js",
+        "src/compass-content.js",
+        "src/stats-panel.js"
+      ],
+      "run_at": "document_start",
+      "all_frames": true
+    },
+    {
+      "matches": [
+        "https://compass.jinritemai.com/*"
+      ],
+      "js": [
+        "src/compass-inject.js"
+      ],
+      "world": "MAIN",
+      "run_at": "document_start",
+      "all_frames": false
+    },
+    {
+      "matches": [
+        "https://www.douyin.com/*"
+      ],
+      "js": [
+        "src/video-probe.js",
+        "src/douyin-content.js",
+        "src/stats-panel.js"
+      ],
+      "run_at": "document_start",
+      "all_frames": false
+    },
+    {
+      "matches": [
         "https://www.kaogujia.com/*"
       ],
-      "js": ["src/video-probe.js"],
-      "run_at": "document_idle"
+      "js": [
+        "src/video-probe.js",
+        "src/kgj-content.js",
+        "src/video-panel.js",
+        "src/kgj-panel.js",
+        "src/stats-panel.js"
+      ],
+      "run_at": "document_idle",
+      "all_frames": false
+    },
+    {
+      "matches": [
+        "https://www.kaogujia.com/*"
+      ],
+      "js": [
+        "src/kgj-inject.js"
+      ],
+      "world": "MAIN",
+      "run_at": "document_idle",
+      "all_frames": false
+    },
+    {
+      "matches": [
+        "https://qianchuan.jinritemai.com/*"
+      ],
+      "js": [
+        "src/qianchuan-roi.js"
+      ],
+      "run_at": "document_idle",
+      "all_frames": false
     }
   ],
   "action": {
-    "default_title": "抖包选品辅助 (Local Rust)",
-    "default_popup": "src/popup/popup.html"
+    "default_title": "抖包选品辅助",
+    "default_popup": "src/popup/popup.html",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
   }
 }

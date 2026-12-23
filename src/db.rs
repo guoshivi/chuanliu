@@ -299,6 +299,37 @@ impl Database {
                 updated_at TEXT NOT NULL,
                 PRIMARY KEY(day, product_id)
             );
+
+            CREATE TABLE IF NOT EXISTS auto_plan_groups (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                name TEXT NOT NULL,
+                enabled INTEGER NOT NULL DEFAULT 1,
+                account_ids TEXT NOT NULL DEFAULT '[]',
+                roi_multiplier REAL NOT NULL DEFAULT 1.0,
+                return_rate_pct REAL NOT NULL DEFAULT 15.0,
+                wait_minutes INTEGER NOT NULL DEFAULT 15,
+                check_interval_min INTEGER NOT NULL DEFAULT 5,
+                timeout_min INTEGER NOT NULL DEFAULT 120,
+                target_materials INTEGER NOT NULL DEFAULT 10,
+                reuse_public_materials TEXT NOT NULL DEFAULT 'follow',
+                updated_at TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS library_assets (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                kind TEXT NOT NULL,
+                name TEXT NOT NULL,
+                file_path TEXT NOT NULL DEFAULT '',
+                tags TEXT NOT NULL DEFAULT '[]',
+                meta_json TEXT NOT NULL DEFAULT '{}',
+                created_at TEXT NOT NULL
+            );
+
+            CREATE TABLE IF NOT EXISTS kv_settings (
+                key TEXT PRIMARY KEY,
+                val TEXT NOT NULL,
+                updated_at TEXT NOT NULL
+            );
             "#,
         )?;
 
@@ -1935,6 +1966,224 @@ impl Database {
 
         self.add_notification("balance", "warning", "测品账户B 余额低于预警阈值", "当前余额 ¥380.00 < 阈值 ¥500.00")?;
         Ok(json!({ "seeded": true, "date": today, "products": 3, "accounts": 2, "plans": 2, "orders": 5 }))
+    }
+
+    // ---------- Auto Plan Groups ----------
+    pub fn list_auto_plan_groups(&self) -> Result<Vec<AutoPlanGroup>> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn.prepare(
+            "SELECT id, name, enabled, account_ids, roi_multiplier, return_rate_pct, wait_minutes,
+                    check_interval_min, timeout_min, target_materials, reuse_public_materials, updated_at
+             FROM auto_plan_groups ORDER BY id DESC",
+        )?;
+        let rows = stmt.query_map([], |r| {
+            let aids: String = r.get(3)?;
+            Ok(AutoPlanGroup {
+                id: r.get(0)?,
+                name: r.get(1)?,
+                enabled: r.get::<_, i64>(2)? != 0,
+                account_ids: serde_json::from_str(&aids).unwrap_or_default(),
+                roi_multiplier: r.get(4)?,
+                return_rate_pct: r.get(5)?,
+                wait_minutes: r.get(6)?,
+                check_interval_min: r.get(7)?,
+                timeout_min: r.get(8)?,
+                target_materials: r.get(9)?,
+                reuse_public_materials: r.get(10)?,
+                updated_at: r.get(11)?,
+            })
+        })?;
+        Ok(rows.collect::<std::result::Result<Vec<_>, _>>()?)
+    }
+
+    pub fn upsert_auto_plan_group(&self, g: &AutoPlanGroup) -> Result<i64> {
+        let now = now_iso();
+        let aids = serde_json::to_string(&g.account_ids)?;
+        let conn = self.conn.lock().unwrap();
+        if g.id > 0 {
+            conn.execute(
+                "UPDATE auto_plan_groups SET name=?1, enabled=?2, account_ids=?3, roi_multiplier=?4, return_rate_pct=?5,
+                        wait_minutes=?6, check_interval_min=?7, timeout_min=?8, target_materials=?9, reuse_public_materials=?10, updated_at=?11
+                 WHERE id=?12",
+                params![
+                    g.name, if g.enabled { 1 } else { 0 }, aids, g.roi_multiplier, g.return_rate_pct,
+                    g.wait_minutes, g.check_interval_min, g.timeout_min, g.target_materials,
+                    g.reuse_public_materials, &now, g.id
+                ],
+            )?;
+            Ok(g.id)
+        } else {
+            conn.execute(
+                "INSERT INTO auto_plan_groups (name, enabled, account_ids, roi_multiplier, return_rate_pct, wait_minutes,
+                        check_interval_min, timeout_min, target_materials, reuse_public_materials, updated_at)
+                 VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11)",
+                params![
+                    g.name, if g.enabled { 1 } else { 0 }, aids, g.roi_multiplier, g.return_rate_pct,
+                    g.wait_minutes, g.check_interval_min, g.timeout_min, g.target_materials,
+                    g.reuse_public_materials, &now
+                ],
+            )?;
+            Ok(conn.last_insert_rowid())
+        }
+    }
+
+    pub fn delete_auto_plan_group(&self, id: i64) -> Result<bool> {
+        let conn = self.conn.lock().unwrap();
+        Ok(conn.execute("DELETE FROM auto_plan_groups WHERE id = ?1", params![id])? > 0)
+    }
+
+    // ---------- Alert Rules ----------
+    pub fn list_alert_rules(&self) -> Result<Vec<AlertRule>> {
+        let conn = self.conn.lock().unwrap();
+        let mut stmt = conn.prepare(
+            "SELECT id, name, rule_type, level, window, silence_minutes, enabled, params_json, hit_count, updated_at
+             FROM alert_rules ORDER BY id DESC",
+        )?;
+        let rows = stmt.query_map([], |r| {
+            let pj: String = r.get(7)?;
+            Ok(AlertRule {
+                id: r.get(0)?,
+                name: r.get(1)?,
+                rule_type: r.get(2)?,
+                level: r.get(3)?,
+                window: r.get(4)?,
+                silence_minutes: r.get(5)?,
+                enabled: r.get::<_, i64>(6)? != 0,
+                params_json: serde_json::from_str(&pj).unwrap_or_else(|_| json!({})),
+                hit_count: r.get(8)?,
+                updated_at: r.get(9)?,
+            })
+        })?;
+        Ok(rows.collect::<std::result::Result<Vec<_>, _>>()?)
+    }
+
+    pub fn upsert_alert_rule(&self, r: &AlertRule) -> Result<i64> {
+        let now = now_iso();
+        let conn = self.conn.lock().unwrap();
+        if r.id > 0 {
+            conn.execute(
+                "UPDATE alert_rules SET name=?1, rule_type=?2, level=?3, window=?4, silence_minutes=?5, enabled=?6, params_json=?7, updated_at=?8 WHERE id=?9",
+                params![r.name, r.rule_type, r.level, r.window, r.silence_minutes, if r.enabled { 1 } else { 0 }, r.params_json.to_string(), &now, r.id],
+            )?;
+            Ok(r.id)
+        } else {
+            conn.execute(
+                "INSERT INTO alert_rules (name, rule_type, level, window, silence_minutes, enabled, params_json, hit_count, updated_at)
+                 VALUES (?1,?2,?3,?4,?5,?6,?7,0,?8)",
+                params![r.name, r.rule_type, r.level, r.window, r.silence_minutes, if r.enabled { 1 } else { 0 }, r.params_json.to_string(), &now],
+            )?;
+            Ok(conn.last_insert_rowid())
+        }
+    }
+
+    pub fn toggle_alert_rule(&self, id: i64, enabled: bool) -> Result<bool> {
+        let conn = self.conn.lock().unwrap();
+        Ok(conn.execute(
+            "UPDATE alert_rules SET enabled = ?1, updated_at = ?2 WHERE id = ?3",
+            params![if enabled { 1 } else { 0 }, now_iso(), id],
+        )? > 0)
+    }
+
+    pub fn delete_alert_rule(&self, id: i64) -> Result<bool> {
+        let conn = self.conn.lock().unwrap();
+        Ok(conn.execute("DELETE FROM alert_rules WHERE id = ?1", params![id])? > 0)
+    }
+
+    // ---------- Material Library (Models / Scenes / Music / Templates / Stickers / Scenery) ----------
+    pub fn list_library_assets(&self, kind: Option<&str>) -> Result<Vec<LibraryAsset>> {
+        let conn = self.conn.lock().unwrap();
+        let (sql, bind_k) = if let Some(k) = kind.filter(|s| !s.is_empty() && *s != "all") {
+            ("SELECT id, kind, name, file_path, tags, meta_json, created_at FROM library_assets WHERE kind = ?1 ORDER BY id DESC", Some(k.to_string()))
+        } else {
+            ("SELECT id, kind, name, file_path, tags, meta_json, created_at FROM library_assets ORDER BY id DESC", None)
+        };
+        let mut stmt = conn.prepare(sql)?;
+        let mapper = |r: &rusqlite::Row| -> rusqlite::Result<LibraryAsset> {
+            let tj: String = r.get(4)?;
+            let mj: String = r.get(5)?;
+            Ok(LibraryAsset {
+                id: r.get(0)?,
+                kind: r.get(1)?,
+                name: r.get(2)?,
+                file_path: r.get(3)?,
+                tags: serde_json::from_str(&tj).unwrap_or_default(),
+                meta_json: serde_json::from_str(&mj).unwrap_or_else(|_| json!({})),
+                created_at: r.get(6)?,
+            })
+        };
+        let rows = if let Some(k) = bind_k {
+            stmt.query_map(params![k], mapper)?.collect::<std::result::Result<Vec<_>, _>>()?
+        } else {
+            stmt.query_map([], mapper)?.collect::<std::result::Result<Vec<_>, _>>()?
+        };
+        Ok(rows)
+    }
+
+    pub fn add_library_asset(&self, a: &LibraryAsset) -> Result<i64> {
+        let now = now_iso();
+        let conn = self.conn.lock().unwrap();
+        conn.execute(
+            "INSERT INTO library_assets (kind, name, file_path, tags, meta_json, created_at) VALUES (?1,?2,?3,?4,?5,?6)",
+            params![a.kind, a.name, a.file_path, serde_json::to_string(&a.tags)?, a.meta_json.to_string(), &now],
+        )?;
+        Ok(conn.last_insert_rowid())
+    }
+
+    pub fn delete_library_asset(&self, id: i64) -> Result<bool> {
+        let conn = self.conn.lock().unwrap();
+        Ok(conn.execute("DELETE FROM library_assets WHERE id = ?1", params![id])? > 0)
+    }
+
+    // ---------- Blacklist Delete / Toggle ----------
+    pub fn delete_blacklist_item(&self, kind: &str, id: i64) -> Result<bool> {
+        let table = match kind {
+            "products" => "blacklist_products",
+            "words" => "blacklist_words",
+            "influencers" => "blacklist_influencers",
+            _ => anyhow::bail!("Unknown blacklist kind: {}", kind),
+        };
+        let conn = self.conn.lock().unwrap();
+        Ok(conn.execute(&format!("DELETE FROM {} WHERE id = ?1", table), params![id])? > 0)
+    }
+
+    pub fn toggle_blacklist_item(&self, kind: &str, id: i64, enabled: bool) -> Result<bool> {
+        let table = match kind {
+            "products" => "blacklist_products",
+            "words" => "blacklist_words",
+            "influencers" => "blacklist_influencers",
+            _ => anyhow::bail!("Unknown blacklist kind: {}", kind),
+        };
+        let conn = self.conn.lock().unwrap();
+        Ok(conn.execute(
+            &format!("UPDATE {} SET enabled = ?1 WHERE id = ?2", table),
+            params![if enabled { 1 } else { 0 }, id],
+        )? > 0)
+    }
+
+    // ---------- Key-Value Settings (e.g. Qianchuan OpenAPI credentials) ----------
+    pub fn get_kv(&self, key: &str) -> Result<Option<String>> {
+        let conn = self.conn.lock().unwrap();
+        Ok(conn
+            .query_row("SELECT val FROM kv_settings WHERE key = ?1", params![key], |r| r.get(0))
+            .optional()?)
+    }
+
+    pub fn set_kv(&self, key: &str, val: &str) -> Result<()> {
+        let conn = self.conn.lock().unwrap();
+        conn.execute(
+            "INSERT INTO kv_settings (key, val, updated_at) VALUES (?1, ?2, ?3)
+             ON CONFLICT(key) DO UPDATE SET val = excluded.val, updated_at = excluded.updated_at",
+            params![key, val, now_iso()],
+        )?;
+        Ok(())
+    }
+
+    pub fn update_account_balance(&self, advertiser_id: &str, balance: f64) -> Result<bool> {
+        let conn = self.conn.lock().unwrap();
+        Ok(conn.execute(
+            "UPDATE qianchuan_accounts SET balance = ?1, updated_at = ?2 WHERE advertiser_id = ?3",
+            params![balance, now_iso(), advertiser_id],
+        )? > 0)
     }
 }
 

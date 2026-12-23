@@ -1,14 +1,70 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
-<head><meta charset="UTF-8"><style>body{width:300px;padding:14px;font-family:sans-serif;background:#11141c;color:#eee;}input{width:100%;padding:7px;margin:6px 0 10px;background:#1c2130;border:1px solid #2e3548;color:#fff;border-radius:6px;box-sizing:border-box;}button{width:100%;padding:8px;margin-top:6px;border:none;border-radius:6px;background:#ff3d6e;color:#fff;cursor:pointer;font-weight:600;}button.sec{background:#252c3f;}#st{font-size:12px;color:#9aa4b8;margin-top:8px;}</style></head>
-<body>
-  <h3 style="margin:0 0 8px;">抖包选品辅助 · Rust 本地版</h3>
-  <label style="font-size:12px;">后端 API 地址</label>
-  <input id="base" placeholder="http://127.0.0.1:8765/api/v1" />
-  <button id="save">保存并检测连接</button>
-  <button id="dash" class="sec">打开本地 Web 工作台</button>
-  <button id="ck" class="sec">备份罗盘/百应 Cookie</button>
-  <div id="st"></div>
-  <script src="popup.js"></script>
-</body>
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>抖包选品辅助</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <header>
+      <img src="../../icons/icon48.png" alt="" />
+      <div class="title">
+        <strong>抖包选品辅助</strong>
+        <span id="version"></span>
+      </div>
+    </header>
+
+    <section class="card" id="serverCard">
+      <div class="line"><span class="k">服务器</span><input id="baseUrlInput" type="text" style="flex:1;min-width:0;font-size:11px;padding:3px 6px;" /><button id="btnSaveServer" style="padding:3px 8px;font-size:11px;width:auto;">保存</button></div><div class="line" style="display:none"><span id="baseUrl"></span></div>
+      <div class="line"><span class="k">账号</span><span class="v" id="authState">-</span></div>
+      <div class="line"><span class="k">页面</span><span class="v" id="pageState">-</span></div>
+    </section>
+
+    <section class="card" id="loginCard" hidden>
+      <div class="login-title">登录抖包</div>
+      <input id="username" type="text" placeholder="账号" autocomplete="username" />
+      <input id="password" type="password" placeholder="密码" autocomplete="current-password" />
+      <button class="primary" id="btnLogin">登录</button>
+      <div class="hint" id="loginHint"></div>
+    </section>
+
+    <section class="card" id="compassCard">
+      <div class="line">
+        <span class="k">罗盘采集</span>
+        <label class="sw" title="打开罗盘商品详情页时自动切到「视频分析」并采集入库">
+          <input type="checkbox" id="optCompassAuto" />
+          <span class="sw-txt" id="optCompassAutoTxt">关闭</span>
+        </label>
+      </div>
+      <div class="line">
+        <span class="k">采集页数</span>
+        <input id="optCompassPages" type="number" min="1" max="60" step="1" />
+        <span class="unit">页</span>
+      </div>
+      <div class="hint" id="compassHint">默认关闭。开启后每次最多采集设定页数，补素材才有数据可用。</div>
+    </section>
+
+    <section class="card" id="updateCard" hidden>
+      <div class="line"><span class="k">新版本</span><span class="v" id="updateText">-</span></div>
+      <button class="primary" id="btnUpdate">下载新版本</button>
+      <div class="hint" id="updateHint"></div>
+    </section>
+
+    <section class="actions">
+      <button class="primary" id="btnPanel">打开 / 收起面板</button>
+      <button id="btnScan">扫描当前页面</button>
+      <button id="btnOpenDash">打开本地 Rust 工作台</button>
+      <button id="btnExportCookie">导出罗盘 Cookie</button>
+      <button id="btnLogout" hidden>退出登录</button>
+    </section>
+
+    <div class="hint" id="cookieHint"></div>
+
+    <div class="foot">
+      <span>采集到的商品会进入抖包「我的选品」，同一商品自动去重。</span>
+    </div>
+
+    <script src="popup.js"></script>
+  </body>
 </html>

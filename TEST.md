@@ -17,6 +17,7 @@
 | 5 | `test_textclean_algorithms_and_inpaint` | 4-neighbor Connected Components, DB Unclip (`1.5`), 8-neighbor Diffusion Inpaint, **Live Pure-Rust PP-OCRv4-det ONNX Inference** | PASS |
 | 6 | `test_tag_cleaning_and_round_robin_planner` | Douyin Tag Sanitization (`MAX_TAGS=5`), Multi-Account Daily Quota & Round-Robin Publish Allocation | PASS |
 | 7 | `test_ffmpeg_p2v_and_mosaic_e2e` | Real FFmpeg Classic P2V Render (`xfade` + zoompan) + Qianchuan Compliance Probe + Multi-Grid Mosaic (`two_rows`) Render | PASS |
-| 8 | `test_axum_http_api_e2e` | Live Embedded Axum HTTP Server (`/health`, `/api/v1/demo/seed`, `/api/v1/dashboard/overview`, `/api/v1/products/mine/batch`, `/api/v1/editor/materials/check`, `/api/v1/roi/calc`) | PASS |
+| 8 | `test_axum_http_api_e2e` | Live Embedded Axum HTTP Server (`/health`, `/api/v1/demo/seed`, `/api/v1/dashboard/overview`, `/api/v1/products/mine/batch`, `/api/v1/products/ext-category/:pid`, `/api/v1/editor/materials/check`, `/api/v1/roi/calc`, `/api/v1/studio/deps`, `/api/v1/studio/publish/daemon`) | PASS |
+| 9 | `test_p2v_all_9_collage_templates_and_qc_openapi_url` | All 9 P2V Collage Templates (`t1`..`t9`) geometry validation + OceanEngine Qianchuan OAuth2 Authorize URL builder | PASS |
 
-**Summary**: `8 passed; 0 failed; 0 ignored; 0 compiler warnings`.
+**Summary**: `9 passed; 0 failed; 0 ignored; 0 compiler warnings`. Release build verified (`target/release/cli-anything-doubao.exe`), pure-Rust PP-OCRv4 ONNX inference = **175ms**.

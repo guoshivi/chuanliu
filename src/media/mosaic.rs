@@ -246,6 +246,7 @@ pub fn render_mosaic(ffmpeg: &Path, ffprobe: Option<&Path>, opts: &MosaicOptions
         scene_files.push(scene_out);
         plans.push(SegmentPlan {
             index: s_idx,
+            kind: "mosaic".into(),
             image_path: String::new(),
             duration_sec: opts.scene_duration,
             anim: chosen_layout.clone(),

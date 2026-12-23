@@ -1,12 +1,24 @@
-//! Embedded Axum HTTP Server implementing the full `doubao-ai.cc/api/v1` contract + Web Dashboard UI.
-//! Zero license gating; works 100% locally and accepts traffic from both the Web UI and Chrome Extension.
+//! Embedded Axum HTTP Server implementing the full `doubao-ai.cc/api/v1` contract,
+//! 100% `extension-2.9.19` compatibility, Qianchuan OpenAPI integration,
+//! and Web-callable Local Media Studio + Douyin CDP Publisher + Background Publish Daemon.
 
 use crate::blacklist::{check_influencers, scan_text};
+use crate::cdp::client::find_chrome;
+use crate::cdp::douyin::{check_login_status, open_login_browser, upload_video, UploadOptions};
+use crate::cdp::scheduler::{build_round_robin_plan, compute_quotas, DaemonConfig, PublishDaemon};
 use crate::config::AppConfig;
 use crate::db::{now_iso, Database};
-use crate::media::probe::evaluate_compliance;
-use crate::models::{MaterialItem, ProductPoolItem, ProductVideo, QianchuanAccount};
+use crate::media::mosaic::{render_mosaic, MosaicOptions};
+use crate::media::p2v::{render_p2v, P2vOptions};
+use crate::media::probe::{evaluate_compliance, probe_file};
+use crate::media::probe_capabilities;
+use crate::media::textclean::{CleanOptions, TextCleaner};
+use crate::models::{
+    AlertRule, AutoPlanGroup, LibraryAsset, MaterialItem, ProductPoolItem, ProductVideo, QianchuanAccount,
+};
 use crate::output::{api_err, api_ok};
+use crate::qianchuan::importer::import_products_file;
+use crate::qianchuan::openapi::QianchuanAppConfig;
 use crate::qianchuan::roi::{calculate_roi, DEFAULT_PLATFORM_FEE};
 use crate::qianchuan::rules::{evaluate_rules, rebuild_plan};
 use anyhow::Result;
@@ -20,14 +32,24 @@ use chrono::Utc;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::net::SocketAddr;
+use std::path::{Path, PathBuf};
 use tower_http::cors::{Any, CorsLayer};
 
 const DASHBOARD_HTML: &str = include_str!("../web/index.html");
+const KV_QC_APP: &str = "qianchuan_openapi_app";
 
 #[derive(Clone)]
 pub struct AppState {
     pub db: Database,
     pub cfg: AppConfig,
+    pub daemon: PublishDaemon,
+}
+
+impl AppState {
+    pub fn new(db: Database, cfg: AppConfig) -> Self {
+        let daemon = PublishDaemon::new(db.clone(), cfg.output_dir.clone(), cfg.cdp_port);
+        Self { db, cfg, daemon }
+    }
 }
 
 pub fn build_router(state: AppState) -> Router {
@@ -40,7 +62,7 @@ pub fn build_router(state: AppState) -> Router {
         .route("/", get(index_html))
         .route("/dashboard", get(index_html))
         .route("/health", get(health))
-        // Auth (open local session — no license/paywall gating)
+        // Auth (open local session — zero license/paywall gating)
         .route("/api/v1/auth/login", post(auth_login))
         .route("/api/v1/auth/refresh", post(auth_refresh))
         .route("/api/v1/auth/logout", post(auth_logout))
@@ -51,7 +73,7 @@ pub fn build_router(state: AppState) -> Router {
         .route("/api/v1/dashboard/product-ranking", get(dashboard_ranking))
         .route("/api/v1/orders/live", get(list_orders))
         .route("/api/v1/demo/seed", post(seed_demo))
-        // Product Pool & My Products & Extension Sync
+        // Product Pool, My Products, Groups, Import & Extension 2.9.19 Full Compatibility
         .route("/api/v1/products", get(list_pool))
         .route("/api/v1/products/groups", get(list_groups).post(create_group))
         .route("/api/v1/products/pool/batch", post(pool_batch))
@@ -60,46 +82,79 @@ pub fn build_router(state: AppState) -> Router {
         .route("/api/v1/products/mine/batch", post(mine_batch))
         .route("/api/v1/products/mine/check", get(mine_check))
         .route("/api/v1/products/mine/{id}", delete(mine_delete))
+        .route("/api/v1/products/import", post(import_products_endpoint))
+        .route("/api/v1/products/ext-category/{pid}", get(ext_category))
         .route("/api/v1/products/videos-by-ext", get(videos_by_ext))
         .route("/api/v1/products/materials-by-ext", get(materials_by_ext))
         .route("/api/v1/products/topics", get(product_topics))
         .route("/api/v1/products/channel-tags", get(channel_tags))
+        .route("/api/v1/products/parse-video", post(parse_video_stub))
+        .route("/api/v1/products/video-play-url", post(video_play_url_stub))
+        .route("/api/v1/products/probe-hd", post(probe_hd_stub))
+        .route("/api/v1/products/probe-sizes", post(probe_sizes_stub))
         .route("/api/v1/products/extension/latest", get(extension_latest))
         .route("/api/v1/app/version", get(app_version))
-        // Editor Materials & Compliance
+        // Editor Materials & Compliance & Asset Library
         .route("/api/v1/editor/materials", get(list_materials))
         .route("/api/v1/editor/materials/check", post(check_materials))
         .route("/api/v1/editor/materials/link", post(add_material_link))
-        // Blacklist
+        .route("/api/v1/materials/library", get(library_list).post(library_add))
+        .route("/api/v1/materials/library/{id}", delete(library_delete))
+        // Blacklist (full CRUD + toggle + scan + influencer check)
         .route("/api/v1/blacklist/products", get(bl_products_list).post(bl_products_add))
         .route("/api/v1/blacklist/words", get(bl_words_list).post(bl_words_add))
         .route("/api/v1/blacklist/words/scan", post(bl_words_scan))
         .route("/api/v1/blacklist/influencers", get(bl_inf_list).post(bl_inf_add))
         .route("/api/v1/blacklist/influencers/names", get(bl_inf_names))
         .route("/api/v1/blacklist/influencers/check", post(bl_inf_check))
-        // Qianchuan Accounts, Spend, Auto-Rules, Rebuild, Notifications, ROI
+        .route("/api/v1/blacklist/{kind}/{id}", delete(bl_delete).put(bl_toggle))
+        // Qianchuan Accounts, OpenAPI, Spend, Auto-Rules, Auto-Plan Groups, Alert Rules, Rebuild, Notifications, ROI
+        .route("/api/v1/qianchuan/app", get(qc_app_get).put(qc_app_set).post(qc_app_set))
+        .route("/api/v1/qianchuan/authorize-url", get(qc_authorize_url))
         .route("/api/v1/qianchuan/accounts", get(qc_accounts_list).post(qc_accounts_upsert))
         .route("/api/v1/qianchuan/accounts/summary", get(qc_accounts_summary))
+        .route("/api/v1/qianchuan/accounts/sync-balance", post(qc_sync_balance))
+        .route("/api/v1/qianchuan/accounts/{id}/toggle", post(qc_account_toggle))
         .route("/api/v1/qianchuan/spend", get(qc_spend_list))
         .route("/api/v1/qianchuan/auto-rules", get(qc_rules_list))
         .route("/api/v1/qianchuan/auto-rules/{cat}", put(qc_rules_update).post(qc_rules_update))
         .route("/api/v1/qianchuan/auto-rules/eval", post(qc_rules_eval))
+        .route("/api/v1/qianchuan/auto-plan/groups", get(qc_plan_groups_list).post(qc_plan_groups_upsert))
+        .route("/api/v1/qianchuan/auto-plan/groups/{id}", delete(qc_plan_groups_delete))
+        .route("/api/v1/qianchuan/alert-rules", get(qc_alerts_list).post(qc_alerts_upsert))
+        .route("/api/v1/qianchuan/alert-rules/{id}", delete(qc_alerts_delete))
+        .route("/api/v1/qianchuan/alert-rules/{id}/toggle", post(qc_alerts_toggle))
         .route("/api/v1/qianchuan/plans/rebuild", post(qc_plan_rebuild))
         .route("/api/v1/qianchuan/notifications", get(qc_notifs_list))
         .route("/api/v1/qianchuan/notifications/read", post(qc_notifs_read))
         .route("/api/v1/qianchuan/notifications/unread-count", get(qc_notifs_unread))
         .route("/api/v1/roi/calc", post(roi_calc))
-        // Push queue & publish records (DoubaoEXE protocol)
+        // Push queue & publish records
         .route("/api/v1/push/mark", post(push_mark))
         .route("/api/v1/push/claim", post(push_claim))
         .route("/api/v1/assets/publish-records", get(list_publish_records))
+        // Web-Callable Local Media Studio & Douyin CDP Publisher & Background Daemon
+        .route("/api/v1/studio/deps", get(studio_deps))
+        .route("/api/v1/studio/textclean", post(studio_textclean))
+        .route("/api/v1/studio/p2v", post(studio_p2v))
+        .route("/api/v1/studio/mosaic", post(studio_mosaic))
+        .route("/api/v1/studio/probe", post(studio_probe))
+        .route("/api/v1/studio/publish/login", post(studio_publish_login))
+        .route("/api/v1/studio/publish/login-status", get(studio_publish_login_status))
+        .route("/api/v1/studio/publish/upload", post(studio_publish_upload))
+        .route("/api/v1/studio/publish/quotas", get(studio_publish_quotas))
+        .route("/api/v1/studio/publish/plan", post(studio_publish_plan))
+        .route("/api/v1/studio/publish/daemon", get(studio_daemon_get).post(studio_daemon_set))
+        .route("/api/v1/studio/publish/daemon/tick", post(studio_daemon_tick))
         .layer(cors)
         .with_state(state)
 }
 
 pub async fn serve(cfg: AppConfig, db: Database, host: &str, port: u16) -> Result<()> {
     let addr: SocketAddr = format!("{}:{}", host, port).parse()?;
-    let router = build_router(AppState { db, cfg });
+    let state = AppState::new(db, cfg);
+    state.daemon.spawn_background();
+    let router = build_router(state);
     let listener = tokio::net::TcpListener::bind(addr).await?;
     println!("cli-anything-doubao server listening on http://{}", addr);
     axum::serve(listener, router).await?;
@@ -120,10 +175,7 @@ async fn health() -> impl IntoResponse {
 }
 
 async fn auth_login(Json(body): Json<Value>) -> impl IntoResponse {
-    let username = body
-        .get("username")
-        .and_then(|v| v.as_str())
-        .unwrap_or("local-user");
+    let username = body.get("username").and_then(|v| v.as_str()).unwrap_or("local-user");
     Json(api_ok(json!({
         "access_token": format!("local-rust-token-{}", username),
         "refresh_token": format!("local-rust-refresh-{}", username),
@@ -146,12 +198,7 @@ async fn auth_logout() -> impl IntoResponse {
 }
 
 async fn auth_me() -> impl IntoResponse {
-    Json(api_ok(json!({
-        "id": 1,
-        "username": "local-user",
-        "nickname": "Local Owner",
-        "license": "open-local-rust"
-    })))
+    Json(api_ok(json!({ "id": 1, "username": "local-user", "nickname": "Local Owner", "license": "open-local-rust" })))
 }
 
 #[derive(Deserialize)]
@@ -341,10 +388,10 @@ async fn pool_detail_batch(State(st): State<AppState>, Json(body): Json<Value>) 
                 ad_cos_ratio: 0.0,
                 good_ratio: 0.0,
                 cooper_author_num: 0,
-                category1: String::new(),
-                category2: String::new(),
-                category3: String::new(),
-                shop_name: String::new(),
+                category1: str_field(&raw, &["firstCategoryName", "category1"]),
+                category2: str_field(&raw, &["category2"]),
+                category3: str_field(&raw, &["category3"]),
+                shop_name: str_field(&raw, &["shop", "shop_name"]),
                 shop_id: String::new(),
                 shop_score: 0.0,
                 channel_tags: vec![],
@@ -479,6 +526,32 @@ async fn mine_delete(State(st): State<AppState>, AxumPath(id): AxumPath<i64>) ->
     }
 }
 
+async fn import_products_endpoint(State(st): State<AppState>, Json(body): Json<Value>) -> impl IntoResponse {
+    let file_path = str_field(&body, &["file_path", "path"]);
+    if file_path.is_empty() {
+        return Json(api_err(400, "file_path (.xlsx/.xls/.csv) is required"));
+    }
+    let group_id = body.get("group_id").and_then(|v| v.as_i64());
+    match import_products_file(&st.db, Path::new(&file_path), group_id) {
+        Ok(summary) => Json(api_ok(summary)),
+        Err(e) => Json(api_err(400, &e.to_string())),
+    }
+}
+
+async fn ext_category(State(st): State<AppState>, AxumPath(pid): AxumPath<String>) -> impl IntoResponse {
+    match st.db.get_pool_by_product_id(&pid) {
+        Ok(Some(p)) => Json(api_ok(json!({
+            "product_id": p.product_id,
+            "category": if !p.category2.is_empty() { p.category2.clone() } else { p.category1.clone() },
+            "category1": p.category1,
+            "category2": p.category3,
+            "shop": p.shop_name
+        }))),
+        Ok(None) => Json(api_ok(json!({ "product_id": pid, "category": "", "shop": "" }))),
+        Err(e) => Json(api_err(500, &e.to_string())),
+    }
+}
+
 #[derive(Deserialize)]
 struct ExtPidQuery {
     #[serde(rename = "productId")]
@@ -535,20 +608,41 @@ async fn channel_tags(State(st): State<AppState>, Query(q): Query<IdsQuery>) -> 
     Json(api_ok(json!({ "items": items })))
 }
 
+async fn parse_video_stub(Json(body): Json<Value>) -> impl IntoResponse {
+    let url = str_field(&body, &["url"]);
+    Json(api_ok(json!({ "url": url, "play_url": url, "hd_url": url, "source": "local-rust-passthrough" })))
+}
+
+async fn video_play_url_stub(State(st): State<AppState>, Json(body): Json<Value>) -> impl IntoResponse {
+    let vid = str_field(&body, &["vid"]);
+    let share = format!("https://www.douyin.com/video/{}", vid);
+    let _ = st.db.list_materials(None, 1);
+    Json(api_ok(json!({ "vid": vid, "play_url": share, "hd_url": share })))
+}
+
+async fn probe_hd_stub(State(st): State<AppState>, Json(body): Json<Value>) -> impl IntoResponse {
+    let pid = str_field(&body, &["productId", "product_id"]);
+    let vids = st.db.list_product_videos(&pid, 60).unwrap_or_default();
+    Json(api_ok(json!({ "productId": pid, "probed": vids.len(), "items": vids })))
+}
+
+async fn probe_sizes_stub(State(st): State<AppState>, Json(body): Json<Value>) -> impl IntoResponse {
+    let pid = str_field(&body, &["productId", "product_id"]);
+    let vids = st.db.list_product_videos(&pid, 60).unwrap_or_default();
+    Json(api_ok(json!({ "productId": pid, "checked": vids.len() })))
+}
+
 async fn extension_latest() -> impl IntoResponse {
     Json(api_ok(json!({
-        "version": "2.9.19-rust",
+        "version": "2.9.19",
         "minVersion": "2.9.0",
         "url": "",
-        "notes": "Local Rust Backend Edition — no cloud update required"
+        "notes": "Local Rust Backend Edition — already up to date"
     })))
 }
 
 async fn app_version() -> impl IntoResponse {
-    Json(api_ok(json!({
-        "version": env!("CARGO_PKG_VERSION"),
-        "notes": "cli-anything-doubao Rust native harness"
-    })))
+    Json(api_ok(json!({ "version": env!("CARGO_PKG_VERSION"), "notes": "cli-anything-doubao Rust native harness" })))
 }
 
 async fn list_materials(State(st): State<AppState>) -> impl IntoResponse {
@@ -605,6 +699,50 @@ async fn add_material_link(State(st): State<AppState>, Json(body): Json<Value>) 
     }
 }
 
+#[derive(Deserialize)]
+struct LibQuery {
+    kind: Option<String>,
+}
+
+async fn library_list(State(st): State<AppState>, Query(q): Query<LibQuery>) -> impl IntoResponse {
+    match st.db.list_library_assets(q.kind.as_deref()) {
+        Ok(items) => Json(api_ok(json!({ "items": items, "total": items.len() }))),
+        Err(e) => Json(api_err(500, &e.to_string())),
+    }
+}
+
+async fn library_add(State(st): State<AppState>, Json(body): Json<Value>) -> impl IntoResponse {
+    let kind = str_field(&body, &["kind"]);
+    let name = str_field(&body, &["name"]);
+    if kind.is_empty() || name.is_empty() {
+        return Json(api_err(400, "kind and name are required"));
+    }
+    let asset = LibraryAsset {
+        id: 0,
+        kind,
+        name,
+        file_path: str_field(&body, &["file_path", "path"]),
+        tags: body
+            .get("tags")
+            .and_then(|v| v.as_array())
+            .map(|a| a.iter().filter_map(|x| x.as_str().map(|s| s.to_string())).collect())
+            .unwrap_or_default(),
+        meta_json: body.get("meta_json").cloned().unwrap_or_else(|| json!({})),
+        created_at: String::new(),
+    };
+    match st.db.add_library_asset(&asset) {
+        Ok(id) => Json(api_ok(json!({ "id": id }))),
+        Err(e) => Json(api_err(500, &e.to_string())),
+    }
+}
+
+async fn library_delete(State(st): State<AppState>, AxumPath(id): AxumPath<i64>) -> impl IntoResponse {
+    match st.db.delete_library_asset(id) {
+        Ok(ok) => Json(api_ok(json!({ "deleted": ok }))),
+        Err(e) => Json(api_err(500, &e.to_string())),
+    }
+}
+
 async fn bl_products_list(State(st): State<AppState>) -> impl IntoResponse {
     match st.db.list_blacklist_products(false) {
         Ok(items) => Json(api_ok(json!({ "items": items, "total": items.len() }))),
@@ -618,10 +756,7 @@ async fn bl_products_add(State(st): State<AppState>, Json(body): Json<Value>) ->
         return Json(api_err(400, "product_id required"));
     }
     let name = str_field(&body, &["product_name", "productName"]);
-    let level = {
-        let l = str_field(&body, &["level"]);
-        if l.is_empty() { "high".into() } else { l }
-    };
+    let level = { let l = str_field(&body, &["level"]); if l.is_empty() { "high".into() } else { l } };
     let reason = str_field(&body, &["reason"]);
     match st.db.add_blacklist_product(&pid, &name, &level, &reason) {
         Ok(id) => Json(api_ok(json!({ "id": id, "product_id": pid }))),
@@ -641,14 +776,8 @@ async fn bl_words_add(State(st): State<AppState>, Json(body): Json<Value>) -> im
     if word.is_empty() {
         return Json(api_err(400, "word required"));
     }
-    let category = {
-        let c = str_field(&body, &["category"]);
-        if c.is_empty() { "绝对化用语".into() } else { c }
-    };
-    let level = {
-        let l = str_field(&body, &["level"]);
-        if l.is_empty() { "high".into() } else { l }
-    };
+    let category = { let c = str_field(&body, &["category"]); if c.is_empty() { "绝对化用语".into() } else { c } };
+    let level = { let l = str_field(&body, &["level"]); if l.is_empty() { "high".into() } else { l } };
     let note = str_field(&body, &["note"]);
     match st.db.add_blacklist_word(&word, &category, &level, &note) {
         Ok(id) => Json(api_ok(json!({ "id": id, "word": word }))),
@@ -677,10 +806,7 @@ async fn bl_inf_add(State(st): State<AppState>, Json(body): Json<Value>) -> impl
     if name.is_empty() && account.is_empty() {
         return Json(api_err(400, "name or account required"));
     }
-    let level = {
-        let l = str_field(&body, &["level"]);
-        if l.is_empty() { "high".into() } else { l }
-    };
+    let level = { let l = str_field(&body, &["level"]); if l.is_empty() { "high".into() } else { l } };
     let reason = str_field(&body, &["reason"]);
     match st.db.add_blacklist_influencer(&name, &account, &level, &reason) {
         Ok(id) => Json(api_ok(json!({ "id": id }))),
@@ -710,6 +836,83 @@ async fn bl_inf_check(State(st): State<AppState>, Json(body): Json<Value>) -> im
     }
 }
 
+async fn bl_delete(State(st): State<AppState>, AxumPath((kind, id)): AxumPath<(String, i64)>) -> impl IntoResponse {
+    match st.db.delete_blacklist_item(&kind, id) {
+        Ok(ok) => Json(api_ok(json!({ "deleted": ok }))),
+        Err(e) => Json(api_err(400, &e.to_string())),
+    }
+}
+
+async fn bl_toggle(
+    State(st): State<AppState>,
+    AxumPath((kind, id)): AxumPath<(String, i64)>,
+    Json(body): Json<Value>,
+) -> impl IntoResponse {
+    let enabled = body.get("enabled").and_then(|v| v.as_bool()).unwrap_or(true);
+    match st.db.toggle_blacklist_item(&kind, id, enabled) {
+        Ok(ok) => Json(api_ok(json!({ "updated": ok, "enabled": enabled }))),
+        Err(e) => Json(api_err(400, &e.to_string())),
+    }
+}
+
+// ---------- Qianchuan OpenAPI & Accounts & Rules & Alerts ----------
+fn load_qc_app(db: &Database) -> QianchuanAppConfig {
+    db.get_kv(KV_QC_APP)
+        .ok()
+        .flatten()
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or_default()
+}
+
+async fn qc_app_get(State(st): State<AppState>) -> impl IntoResponse {
+    let app = load_qc_app(&st.db);
+    Json(api_ok(json!({
+        "configured": app.is_configured(),
+        "app_id": app.app_id,
+        "has_secret": !app.secret.is_empty(),
+        "has_access_token": !app.access_token.is_empty(),
+        "redirect_uri": app.redirect_uri
+    })))
+}
+
+async fn qc_app_set(State(st): State<AppState>, Json(body): Json<Value>) -> impl IntoResponse {
+    let mut app = load_qc_app(&st.db);
+    if let Some(v) = body.get("app_id").and_then(|x| x.as_str()) { app.app_id = v.trim().to_string(); }
+    if let Some(v) = body.get("secret").and_then(|x| x.as_str()) { if !v.is_empty() { app.secret = v.trim().to_string(); } }
+    if let Some(v) = body.get("redirect_uri").and_then(|x| x.as_str()) { app.redirect_uri = v.trim().to_string(); }
+    if let Some(v) = body.get("access_token").and_then(|x| x.as_str()) { if !v.is_empty() { app.access_token = v.trim().to_string(); } }
+    if let Some(v) = body.get("refresh_token").and_then(|x| x.as_str()) { if !v.is_empty() { app.refresh_token = v.trim().to_string(); } }
+    match serde_json::to_string(&app).and_then(|s| st.db.set_kv(KV_QC_APP, &s).map_err(|_| serde_json::Error::io(std::io::Error::new(std::io::ErrorKind::Other, "db")))) {
+        Ok(()) => Json(api_ok(json!({ "configured": app.is_configured(), "app_id": app.app_id }))),
+        Err(e) => Json(api_err(500, &e.to_string())),
+    }
+}
+
+async fn qc_authorize_url(State(st): State<AppState>) -> impl IntoResponse {
+    let app = load_qc_app(&st.db);
+    match app.build_authorize_url("doubao_local_rust") {
+        Ok(url) => Json(api_ok(json!({ "url": url }))),
+        Err(e) => Json(api_err(400, &e.to_string())),
+    }
+}
+
+async fn qc_sync_balance(State(st): State<AppState>) -> impl IntoResponse {
+    let app = load_qc_app(&st.db);
+    let accounts = st.db.list_accounts().unwrap_or_default();
+    let mut synced = 0usize;
+    let mut errors = Vec::new();
+    for a in &accounts {
+        match app.sync_advertiser_balance(&a.advertiser_id).await {
+            Ok(bal) => {
+                let _ = st.db.update_account_balance(&a.advertiser_id, bal);
+                synced += 1;
+            }
+            Err(e) => errors.push(format!("{}: {}", a.advertiser_id, e)),
+        }
+    }
+    Json(api_ok(json!({ "synced": synced, "total": accounts.len(), "errors": errors })))
+}
+
 async fn qc_accounts_list(State(st): State<AppState>) -> impl IntoResponse {
     match st.db.list_accounts() {
         Ok(items) => Json(api_ok(json!({ "items": items, "total": items.len() }))),
@@ -736,6 +939,18 @@ async fn qc_accounts_summary(State(st): State<AppState>) -> impl IntoResponse {
 async fn qc_accounts_upsert(State(st): State<AppState>, Json(acc): Json<QianchuanAccount>) -> impl IntoResponse {
     match st.db.upsert_account(&acc) {
         Ok(id) => Json(api_ok(json!({ "id": id }))),
+        Err(e) => Json(api_err(500, &e.to_string())),
+    }
+}
+
+async fn qc_account_toggle(
+    State(st): State<AppState>,
+    AxumPath(id): AxumPath<String>,
+    Json(body): Json<Value>,
+) -> impl IntoResponse {
+    let enabled = body.get("enabled").and_then(|v| v.as_bool()).unwrap_or(true);
+    match st.db.toggle_account(&id, enabled) {
+        Ok(ok) => Json(api_ok(json!({ "updated": ok, "enabled": enabled }))),
         Err(e) => Json(api_err(500, &e.to_string())),
     }
 }
@@ -787,6 +1002,60 @@ async fn qc_rules_eval(State(st): State<AppState>, Json(body): Json<Value>) -> i
     }
 }
 
+async fn qc_plan_groups_list(State(st): State<AppState>) -> impl IntoResponse {
+    match st.db.list_auto_plan_groups() {
+        Ok(items) => Json(api_ok(json!({ "items": items }))),
+        Err(e) => Json(api_err(500, &e.to_string())),
+    }
+}
+
+async fn qc_plan_groups_upsert(State(st): State<AppState>, Json(g): Json<AutoPlanGroup>) -> impl IntoResponse {
+    match st.db.upsert_auto_plan_group(&g) {
+        Ok(id) => Json(api_ok(json!({ "id": id }))),
+        Err(e) => Json(api_err(500, &e.to_string())),
+    }
+}
+
+async fn qc_plan_groups_delete(State(st): State<AppState>, AxumPath(id): AxumPath<i64>) -> impl IntoResponse {
+    match st.db.delete_auto_plan_group(id) {
+        Ok(ok) => Json(api_ok(json!({ "deleted": ok }))),
+        Err(e) => Json(api_err(500, &e.to_string())),
+    }
+}
+
+async fn qc_alerts_list(State(st): State<AppState>) -> impl IntoResponse {
+    match st.db.list_alert_rules() {
+        Ok(items) => Json(api_ok(json!({ "items": items }))),
+        Err(e) => Json(api_err(500, &e.to_string())),
+    }
+}
+
+async fn qc_alerts_upsert(State(st): State<AppState>, Json(r): Json<AlertRule>) -> impl IntoResponse {
+    match st.db.upsert_alert_rule(&r) {
+        Ok(id) => Json(api_ok(json!({ "id": id }))),
+        Err(e) => Json(api_err(500, &e.to_string())),
+    }
+}
+
+async fn qc_alerts_delete(State(st): State<AppState>, AxumPath(id): AxumPath<i64>) -> impl IntoResponse {
+    match st.db.delete_alert_rule(id) {
+        Ok(ok) => Json(api_ok(json!({ "deleted": ok }))),
+        Err(e) => Json(api_err(500, &e.to_string())),
+    }
+}
+
+async fn qc_alerts_toggle(
+    State(st): State<AppState>,
+    AxumPath(id): AxumPath<i64>,
+    Json(body): Json<Value>,
+) -> impl IntoResponse {
+    let enabled = body.get("enabled").and_then(|v| v.as_bool()).unwrap_or(true);
+    match st.db.toggle_alert_rule(id, enabled) {
+        Ok(ok) => Json(api_ok(json!({ "updated": ok, "enabled": enabled }))),
+        Err(e) => Json(api_err(500, &e.to_string())),
+    }
+}
+
 async fn qc_plan_rebuild(State(st): State<AppState>, Json(body): Json<Value>) -> impl IntoResponse {
     let ad_id = str_field(&body, &["ad_id", "old_ad_id"]);
     let drop_pct = body.get("roi_drop_pct").and_then(|v| v.as_f64()).unwrap_or(10.0);
@@ -823,10 +1092,7 @@ async fn qc_notifs_read(State(st): State<AppState>, Json(body): Json<Value>) -> 
 
 async fn qc_notifs_unread(State(st): State<AppState>) -> impl IntoResponse {
     match st.db.list_notifications(None, 500) {
-        Ok(items) => {
-            let cnt = items.iter().filter(|n| !n.is_read).count();
-            Json(api_ok(json!({ "unread": cnt })))
-        }
+        Ok(items) => Json(api_ok(json!({ "unread": items.iter().filter(|n| !n.is_read).count() }))),
         Err(e) => Json(api_err(500, &e.to_string())),
     }
 }
@@ -870,6 +1136,262 @@ async fn list_publish_records(State(st): State<AppState>) -> impl IntoResponse {
         Ok(items) => Json(api_ok(json!({ "items": items, "total": items.len() }))),
         Err(e) => Json(api_err(500, &e.to_string())),
     }
+}
+
+// ---------- Local Studio & Douyin CDP Publisher Endpoints (Web-Callable DoubaoEXE) ----------
+async fn studio_deps(State(st): State<AppState>) -> impl IntoResponse {
+    let ff = st.cfg.resolve_ffmpeg();
+    let fp = st.cfg.resolve_ffprobe();
+    let caps = ff.as_deref().and_then(|p| probe_capabilities(p, fp.as_deref()).ok());
+    let ocr = st.cfg.resolve_ocr_model();
+    let chrome = find_chrome(Some(&st.cfg.chrome_path));
+    Json(api_ok(json!({
+        "ffmpeg": ff,
+        "ffmpeg_capabilities": caps,
+        "ocr_model": ocr,
+        "chrome": chrome,
+        "output_dir": st.cfg.output_dir
+    })))
+}
+
+async fn studio_textclean(State(st): State<AppState>, Json(body): Json<Value>) -> impl IntoResponse {
+    let input_path = PathBuf::from(str_field(&body, &["input", "path"]));
+    if !input_path.exists() {
+        return Json(api_err(400, "输入文件或文件夹不存在"));
+    }
+    let Some(model) = st.cfg.resolve_ocr_model() else {
+        return Json(api_err(400, "未找到 ppocrv4_det.onnx 模型文件"));
+    };
+    let out_dir = opt_str(&body, &["output_dir"]).map(PathBuf::from);
+    let opts = CleanOptions {
+        max_side: st.cfg.compose.textclean_max_side,
+        det_thresh: st.cfg.compose.textclean_det_thresh,
+        box_thresh: st.cfg.compose.textclean_box_thresh,
+        pad: body.get("pad").and_then(|v| v.as_i64()).unwrap_or(6) as i32,
+        inplace: body.get("inplace").and_then(|v| v.as_bool()).unwrap_or(false),
+        dry_run: body.get("dry_run").and_then(|v| v.as_bool()).unwrap_or(false),
+        suffix: "_clean".into(),
+    };
+    let res = tokio::task::spawn_blocking(move || -> Result<Value> {
+        let cleaner = TextCleaner::new(model, opts)?;
+        let list = if input_path.is_dir() {
+            cleaner.clean_folder(&input_path, out_dir.as_deref())?
+        } else {
+            vec![cleaner.clean_image(&input_path, out_dir.as_deref())]
+        };
+        Ok(json!({ "count": list.len(), "results": list }))
+    })
+    .await;
+    match res {
+        Ok(Ok(v)) => Json(api_ok(v)),
+        Ok(Err(e)) => Json(api_err(500, &e.to_string())),
+        Err(e) => Json(api_err(500, &e.to_string())),
+    }
+}
+
+async fn studio_p2v(State(st): State<AppState>, Json(body): Json<Value>) -> impl IntoResponse {
+    let Some(ff) = st.cfg.resolve_ffmpeg() else {
+        return Json(api_err(400, "未找到 ffmpeg"));
+    };
+    let fp = st.cfg.resolve_ffprobe();
+    let input = PathBuf::from(str_field(&body, &["input"]));
+    let images = match collect_images_from(&input) {
+        Ok(v) => v,
+        Err(e) => return Json(api_err(400, &e.to_string())),
+    };
+    let output = opt_str(&body, &["output"])
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from(&st.cfg.output_dir).join(format!("p2v_{}.mp4", Utc::now().timestamp())));
+    let opts = P2vOptions {
+        images,
+        output,
+        width: st.cfg.compose.width,
+        height: st.cfg.compose.height,
+        fps: st.cfg.compose.fps,
+        bitrate_kbps: st.cfg.compose.bitrate_kbps,
+        seg_duration: body.get("seg_duration").and_then(|v| v.as_f64()).unwrap_or(2.8),
+        collage: body.get("collage").and_then(|v| v.as_bool()).unwrap_or(false),
+        collage_template: body.get("collage_template").and_then(|v| v.as_u64()).map(|x| x as u8),
+        rounded_frame: body.get("rounded_frame").and_then(|v| v.as_bool()).unwrap_or(true),
+        title: opt_str(&body, &["title"]),
+        opening_video: opt_str(&body, &["opening_video"]).map(PathBuf::from),
+        sticker_path: opt_str(&body, &["sticker_path"]).map(PathBuf::from),
+        scenery_bg: opt_str(&body, &["scenery_bg"]).map(PathBuf::from),
+        bgm_path: opt_str(&body, &["bgm_path"]).map(PathBuf::from),
+        bgm_volume: st.cfg.compose.bgm_volume,
+        seed: body.get("seed").and_then(|v| v.as_u64()).unwrap_or(42),
+        ..Default::default()
+    };
+    let res = tokio::task::spawn_blocking(move || render_p2v(&ff, fp.as_deref(), &opts)).await;
+    match res {
+        Ok(Ok(r)) => Json(api_ok(r)),
+        Ok(Err(e)) => Json(api_err(500, &e.to_string())),
+        Err(e) => Json(api_err(500, &e.to_string())),
+    }
+}
+
+async fn studio_mosaic(State(st): State<AppState>, Json(body): Json<Value>) -> impl IntoResponse {
+    let Some(ff) = st.cfg.resolve_ffmpeg() else {
+        return Json(api_err(400, "未找到 ffmpeg"));
+    };
+    let fp = st.cfg.resolve_ffprobe();
+    let input = PathBuf::from(str_field(&body, &["input"]));
+    let images = match collect_images_from(&input) {
+        Ok(v) => v,
+        Err(e) => return Json(api_err(400, &e.to_string())),
+    };
+    let output = opt_str(&body, &["output"])
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from(&st.cfg.output_dir).join(format!("mosaic_{}.mp4", Utc::now().timestamp())));
+    let opts = MosaicOptions {
+        images,
+        output,
+        layout: opt_str(&body, &["layout"]).unwrap_or_else(|| "auto".into()),
+        width: st.cfg.compose.width,
+        height: st.cfg.compose.height,
+        fps: st.cfg.compose.fps,
+        bitrate_kbps: st.cfg.compose.bitrate_kbps,
+        scene_duration: body.get("scene_duration").and_then(|v| v.as_f64()).unwrap_or(3.0),
+        title: opt_str(&body, &["title"]),
+        selling_point: opt_str(&body, &["selling_point"]),
+        bgm_path: opt_str(&body, &["bgm_path"]).map(PathBuf::from),
+        bgm_volume: st.cfg.compose.bgm_volume,
+    };
+    let res = tokio::task::spawn_blocking(move || render_mosaic(&ff, fp.as_deref(), &opts)).await;
+    match res {
+        Ok(Ok(r)) => Json(api_ok(r)),
+        Ok(Err(e)) => Json(api_err(500, &e.to_string())),
+        Err(e) => Json(api_err(500, &e.to_string())),
+    }
+}
+
+async fn studio_probe(State(st): State<AppState>, Json(body): Json<Value>) -> impl IntoResponse {
+    if let Some(p) = opt_str(&body, &["path", "file"]) {
+        let Some(ff) = st.cfg.resolve_ffmpeg() else {
+            return Json(api_err(400, "未找到 ffmpeg"));
+        };
+        let fp = st.cfg.resolve_ffprobe();
+        match probe_file(&ff, fp.as_deref(), Path::new(&p)) {
+            Ok(rep) => return Json(api_ok(rep)),
+            Err(e) => return Json(api_err(500, &e.to_string())),
+        }
+    }
+    let rep = evaluate_compliance(
+        num_field(&body, &["width"]) as u32,
+        num_field(&body, &["height"]) as u32,
+        num_field(&body, &["duration"]),
+        num_field(&body, &["size_bytes"]) as u64,
+    );
+    Json(api_ok(rep))
+}
+
+async fn studio_publish_login(State(st): State<AppState>, Json(body): Json<Value>) -> impl IntoResponse {
+    let port = body.get("port").and_then(|v| v.as_u64()).unwrap_or(st.cfg.cdp_port as u64) as u16;
+    let profile = opt_str(&body, &["profile"]).unwrap_or_else(|| "default".into());
+    let dir = PathBuf::from(&st.cfg.data_dir).join("browser_profiles").join(profile);
+    match open_login_browser(Some(&st.cfg.chrome_path), port, &dir).await {
+        Ok(v) => Json(api_ok(v)),
+        Err(e) => Json(api_err(500, &e.to_string())),
+    }
+}
+
+#[derive(Deserialize)]
+struct PortQuery {
+    port: Option<u16>,
+}
+
+async fn studio_publish_login_status(State(st): State<AppState>, Query(q): Query<PortQuery>) -> impl IntoResponse {
+    let port = q.port.unwrap_or(st.cfg.cdp_port);
+    match check_login_status(port).await {
+        Ok(v) => Json(api_ok(v)),
+        Err(e) => Json(api_err(400, &e.to_string())),
+    }
+}
+
+async fn studio_publish_upload(State(st): State<AppState>, Json(body): Json<Value>) -> impl IntoResponse {
+    let video_path = PathBuf::from(str_field(&body, &["video_path", "video"]));
+    let tags: Vec<String> = body
+        .get("tags")
+        .and_then(|v| v.as_array())
+        .map(|a| a.iter().filter_map(|x| x.as_str().map(|s| s.to_string())).collect())
+        .or_else(|| {
+            body.get("tags")
+                .and_then(|v| v.as_str())
+                .map(|s| s.split(|c: char| c == ',' || c == ' ' || c == '，').map(|t| t.to_string()).collect())
+        })
+        .unwrap_or_default();
+    let opts = UploadOptions {
+        account_name: opt_str(&body, &["account_name", "account"]).unwrap_or_else(|| "default".into()),
+        video_path,
+        title: str_field(&body, &["title"]),
+        tags,
+        product_id: opt_str(&body, &["product_id"]),
+        product_link: opt_str(&body, &["product_link"]),
+        product_short_name: opt_str(&body, &["product_short_name"]),
+        cover_path: opt_str(&body, &["cover_path"]).map(PathBuf::from),
+        cdp_port: body.get("port").and_then(|v| v.as_u64()).unwrap_or(st.cfg.cdp_port as u64) as u16,
+        auto_publish: body.get("auto_publish").and_then(|v| v.as_bool()).unwrap_or(false),
+        ready_timeout_sec: 120,
+        dry_run: body.get("dry_run").and_then(|v| v.as_bool()).unwrap_or(true),
+    };
+    match upload_video(&st.db, &opts).await {
+        Ok(r) => Json(api_ok(r)),
+        Err(e) => Json(api_err(400, &e.to_string())),
+    }
+}
+
+async fn studio_publish_quotas(State(st): State<AppState>) -> impl IntoResponse {
+    match compute_quotas(&st.db) {
+        Ok(items) => Json(api_ok(json!({ "items": items }))),
+        Err(e) => Json(api_err(500, &e.to_string())),
+    }
+}
+
+async fn studio_publish_plan(State(st): State<AppState>, Json(body): Json<Value>) -> impl IntoResponse {
+    let dir = opt_str(&body, &["video_dir"]).unwrap_or_else(|| st.cfg.output_dir.clone());
+    match build_round_robin_plan(&st.db, Path::new(&dir)) {
+        Ok(plan) => Json(api_ok(plan)),
+        Err(e) => Json(api_err(500, &e.to_string())),
+    }
+}
+
+async fn studio_daemon_get(State(st): State<AppState>) -> impl IntoResponse {
+    Json(api_ok(st.daemon.status()))
+}
+
+async fn studio_daemon_set(State(st): State<AppState>, Json(cfg): Json<DaemonConfig>) -> impl IntoResponse {
+    Json(api_ok(st.daemon.update_config(cfg)))
+}
+
+async fn studio_daemon_tick(State(st): State<AppState>) -> impl IntoResponse {
+    match st.daemon.tick(true).await {
+        Ok(v) => Json(api_ok(v)),
+        Err(e) => Json(api_err(500, &e.to_string())),
+    }
+}
+
+fn collect_images_from(input: &Path) -> Result<Vec<PathBuf>> {
+    if input.is_file() {
+        return Ok(vec![input.to_path_buf()]);
+    }
+    if !input.is_dir() {
+        anyhow::bail!("输入目录不存在: {}", input.display());
+    }
+    let mut imgs: Vec<PathBuf> = std::fs::read_dir(input)?
+        .filter_map(|e| e.ok().map(|x| x.path()))
+        .filter(|p| {
+            p.is_file()
+                && p.extension()
+                    .and_then(|e| e.to_str())
+                    .map(|e| matches!(e.to_lowercase().as_str(), "jpg" | "jpeg" | "png" | "webp" | "bmp"))
+                    .unwrap_or(false)
+        })
+        .collect();
+    imgs.sort();
+    if imgs.is_empty() {
+        anyhow::bail!("目录内未找到图片文件");
+    }
+    Ok(imgs)
 }
 
 fn str_field(v: &Value, keys: &[&str]) -> String {

@@ -344,11 +344,17 @@ pub enum MediaAction {
         #[arg(long)]
         collage: bool,
         #[arg(long)]
+        collage_template: Option<u8>,
+        #[arg(long)]
         no_frame: bool,
         #[arg(long, default_value_t = 2.8)]
         seg_duration: f64,
         #[arg(long)]
         title: Option<String>,
+        #[arg(long)]
+        opening_video: Option<PathBuf>,
+        #[arg(long)]
+        sticker: Option<PathBuf>,
         #[arg(long)]
         scenery_bg: Option<PathBuf>,
         #[arg(long)]
@@ -422,7 +428,15 @@ pub enum PublishAction {
         #[arg(long)]
         product_id: Option<String>,
         #[arg(long)]
+        product_link: Option<String>,
+        #[arg(long)]
+        product_short_name: Option<String>,
+        #[arg(long)]
+        cover: Option<PathBuf>,
+        #[arg(long)]
         port: Option<u16>,
+        #[arg(long)]
+        auto_publish: bool,
         #[arg(long)]
         live: bool,
     },
@@ -742,7 +756,7 @@ pub async fn dispatch(cli: Cli) -> Result<()> {
                     format!("Processed {} image(s), cleaned={}", rs.len(), rs.iter().filter(|r| r.status == "cleaned").count())
                 });
             }
-            MediaAction::P2v { input, output, collage, no_frame, seg_duration, title, scenery_bg, bgm, ambient, seed } => {
+            MediaAction::P2v { input, output, collage, collage_template, no_frame, seg_duration, title, opening_video, sticker, scenery_bg, bgm, ambient, seed } => {
                 let ff = cfg.resolve_ffmpeg().ok_or_else(|| anyhow::anyhow!("ffmpeg not found"))?;
                 let fp = cfg.resolve_ffprobe();
                 let images = collect_images(&input)?;
@@ -755,8 +769,11 @@ pub async fn dispatch(cli: Cli) -> Result<()> {
                     bitrate_kbps: cfg.compose.bitrate_kbps,
                     seg_duration,
                     collage,
+                    collage_template,
                     rounded_frame: !no_frame,
                     title,
+                    opening_video,
+                    sticker_path: sticker,
                     scenery_bg,
                     bgm_path: bgm,
                     bgm_volume: cfg.compose.bgm_volume,
@@ -831,15 +848,19 @@ pub async fn dispatch(cli: Cli) -> Result<()> {
                 let res = check_login_status(p).await?;
                 emit_ok("publish.login-status", &res, json_mode, |v| format!("Logged in={}", v["logged_in"]));
             }
-            PublishAction::Upload { video, account, title, tags, product_id, port, live } => {
+            PublishAction::Upload { video, account, title, tags, product_id, product_link, product_short_name, cover, port, auto_publish, live } => {
                 let opts = UploadOptions {
                     account_name: account,
                     video_path: video,
                     title,
                     tags,
                     product_id,
-                    product_short_name: None,
+                    product_link,
+                    product_short_name,
+                    cover_path: cover,
                     cdp_port: port.unwrap_or(cfg.cdp_port),
+                    auto_publish,
+                    ready_timeout_sec: 120,
                     dry_run: !live,
                 };
                 let res = upload_video(&db, &opts).await?;

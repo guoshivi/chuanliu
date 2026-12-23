@@ -324,3 +324,31 @@ pub struct ProductRankRow {
     pub profit: f64,
     pub roi: f64,
 }
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AutoPlanGroup {
+    pub id: i64,
+    pub name: String,
+    pub enabled: bool,
+    pub account_ids: Vec<String>,
+    pub roi_multiplier: f64,
+    pub return_rate_pct: f64,
+    pub wait_minutes: i64,
+    pub check_interval_min: i64,
+    pub timeout_min: i64,
+    pub target_materials: i64,
+    pub reuse_public_materials: String, // "follow" | "yes" | "no"
+    pub updated_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct LibraryAsset {
+    pub id: i64,
+    pub kind: String, // "model" | "scene" | "music" | "template" | "sticker" | "scenery"
+    pub name: String,
+    pub file_path: String,
+    pub tags: Vec<String>,
+    pub meta_json: serde_json::Value,
+    pub created_at: String,
+}
+

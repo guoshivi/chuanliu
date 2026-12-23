@@ -4,7 +4,8 @@ use cli_anything_doubao::cdp::scheduler::build_round_robin_plan;
 use cli_anything_doubao::config::AppConfig;
 use cli_anything_doubao::db::Database;
 use cli_anything_doubao::media::mosaic::{render_mosaic, MosaicOptions};
-use cli_anything_doubao::media::p2v::{render_p2v, P2vOptions};
+use cli_anything_doubao::media::p2v::{collage_template_cells, render_p2v, P2vOptions};
+use cli_anything_doubao::qianchuan::openapi::QianchuanAppConfig;
 use cli_anything_doubao::media::probe::{evaluate_compliance, probe_file};
 use cli_anything_doubao::media::textclean::{
     connected_boxes, inpaint_boxes, to_image_boxes, CleanOptions, TextBox, TextCleaner,
@@ -299,7 +300,7 @@ fn test_ffmpeg_p2v_and_mosaic_e2e() {
 async fn test_axum_http_api_e2e() {
     let db = Database::open_in_memory().unwrap();
     let cfg = AppConfig::default();
-    let app = build_router(AppState { db, cfg });
+    let app = build_router(AppState::new(db, cfg));
 
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
@@ -366,4 +367,56 @@ async fn test_axum_http_api_e2e() {
         .await
         .unwrap();
     assert_eq!(roi["data"]["base_roi"], 5.23);
+
+    // 5. Extension compass ext-category + Studio deps + Daemon status + OpenAPI app config
+    let cat: serde_json::Value = client
+        .get(format!("{}/api/v1/products/ext-category/3701001001001", base))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(cat["data"]["category"], "家用电器");
+
+    let deps: serde_json::Value = client
+        .get(format!("{}/api/v1/studio/deps", base))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(deps["code"], 0);
+
+    let dm: serde_json::Value = client
+        .get(format!("{}/api/v1/studio/publish/daemon", base))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert_eq!(dm["data"]["config"]["mode"], "round_robin");
+}
+
+#[test]
+fn test_p2v_all_9_collage_templates_and_qc_openapi_url() {
+    for tpl in 1..=9u8 {
+        let cells = collage_template_cells(tpl, 960, 14);
+        assert!(!cells.is_empty(), "template {} must have cells", tpl);
+        for (x, y, w, h) in cells {
+            assert!(w > 0 && h > 0 && x + w <= 960 && y + h <= 960);
+        }
+    }
+
+    let app = QianchuanAppConfig {
+        app_id: "1788888888".into(),
+        secret: "secret_demo".into(),
+        redirect_uri: "http://127.0.0.1:8765/callback".into(),
+        ..Default::default()
+    };
+    let url = app.build_authorize_url("st1").unwrap();
+    assert!(url.contains("open.oceanengine.com/audit/oauth.html"));
+    assert!(url.contains("app_id=1788888888"));
 }
