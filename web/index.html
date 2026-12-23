@@ -583,24 +583,24 @@
     <section id="sec-accounts" class="section">
       <div class="grid2">
         <div class="card" style="margin-bottom:0;">
-          <h3>巨量千川开放平台接入</h3>
+          <h3>千川开放平台授权通道（复用已备案千川应用）</h3>
+          <div class="sub" style="margin-bottom:10px;">登录后自动复用开放平台 AppID、OAuth 回调与令牌续期，一键同步千川广告主、余额、投放计划与订单。</div>
           <div class="row">
-            <input id="qc-appid" placeholder="OpenAPI App ID" style="width:185px;" />
-            <input id="qc-secret" type="password" placeholder="App Secret（留空不覆盖）" style="flex:1;" />
+            <input id="up-user" placeholder="通道账号" style="width:155px;" />
+            <input id="up-pass" type="password" placeholder="通道密码" style="width:155px;" />
+            <input id="up-base" value="https://www.doubao-ai.cc/api/v1" placeholder="开放平台 API 地址" style="flex:1;min-width:190px;" />
           </div>
           <div class="row">
-            <input id="qc-token" type="password" placeholder="Access-Token（授权后填入）" style="flex:1;" />
-            <input id="qc-redir" placeholder="回调 Redirect URI" style="width:210px;" />
+            <button class="btn primary" onclick="upstreamLogin()">登录并绑定通道</button>
+            <button class="btn indigo" onclick="openQcAuth()">去巨量千川 OAuth 授权</button>
+            <button class="btn ok" onclick="syncBalance()">同步账户与余额</button>
+            <button class="btn" onclick="upstreamSyncAll()">全量同步计划/订单</button>
+            <button class="btn danger sm" id="up-logout-btn" style="display:none;" onclick="upstreamLogout()">断开通道</button>
           </div>
-          <div class="row">
-            <button class="btn primary" onclick="saveQcApp()">保存凭据</button>
-            <button class="btn indigo" onclick="openQcAuth()">打开 OAuth 授权页</button>
-            <button class="btn ok" onclick="syncBalance()">同步真实余额</button>
-          </div>
-          <div id="qc-app-status" class="sub" style="margin-top:8px;"></div>
+          <div id="qc-app-status" class="out-box" style="margin-top:10px;">正在读取开放平台通道状态…</div>
         </div>
         <div class="card" style="margin-bottom:0;">
-          <h3>添加 / 更新投流与发布账户</h3>
+          <h3>手动添加 / 更新投流与发布账户</h3>
           <div class="row">
             <input id="acc-id" placeholder="广告主 ID" style="width:155px;" />
             <input id="acc-name" placeholder="账户备注名" style="flex:1;" />
@@ -612,11 +612,23 @@
             <label>日发上限 <input id="acc-lim" type="number" value="10" style="width:68px;" /></label>
             <button class="btn primary" onclick="addAccount()">保存账户</button>
           </div>
+          <details style="margin-top:12px;">
+            <summary style="font-size:12px;color:var(--muted);cursor:pointer;">高级：配置独立自建 OceanEngine OpenAPI 凭据（可选）</summary>
+            <div class="row" style="margin-top:8px;">
+              <input id="qc-appid" placeholder="自建 App ID" style="width:150px;" />
+              <input id="qc-secret" type="password" placeholder="App Secret" style="flex:1;" />
+            </div>
+            <div class="row">
+              <input id="qc-token" type="password" placeholder="Access-Token" style="flex:1;" />
+              <input id="qc-redir" placeholder="Redirect URI" style="width:180px;" />
+              <button class="btn sm" onclick="saveQcApp()">保存自建凭据</button>
+            </div>
+          </details>
         </div>
       </div>
       <div class="card">
-        <h3>已配置账户列表</h3>
-        <div class="table-wrap"><table><thead><tr><th>广告主ID</th><th>账户名称</th><th>抖音号</th><th>当前余额</th><th>余额预警</th><th>今日发布/上限</th><th>状态</th><th>操作</th></tr></thead><tbody id="acc-body"></tbody></table></div>
+        <h3>已授权千川与发布账户列表</h3>
+        <div class="table-wrap"><table><thead><tr><th>广告主ID</th><th>账户名称</th><th>抖音号</th><th>当前余额</th><th>余额预警</th><th>今日发布/上限</th><th>授权状态</th><th>操作</th></tr></thead><tbody id="acc-body"></tbody></table></div>
       </div>
     </section>
 
@@ -938,11 +950,11 @@
 
     async function refreshAll() {
       try {
-        const [ov, pnl, rank, mine, pool, groups, rules, apgs, alerts, spend, accs, qcApp, words, infs, blProds, pubs, msgs, deps, lib, quotas, dm] = await Promise.all([
+        const [ov, pnl, rank, mine, pool, groups, rules, apgs, alerts, spend, accs, qcApp, upSt, words, infs, blProds, pubs, msgs, deps, lib, quotas, dm] = await Promise.all([
           api('/dashboard/overview'), api('/dashboard/account-pnl'), api('/dashboard/product-ranking'),
           api('/products/mine'), api('/products'), api('/products/groups'),
           api('/qianchuan/auto-rules'), api('/qianchuan/auto-plan/groups'), api('/qianchuan/alert-rules'),
-          api('/qianchuan/spend'), api('/qianchuan/accounts'), api('/qianchuan/app'),
+          api('/qianchuan/spend'), api('/qianchuan/accounts'), api('/qianchuan/app'), api('/upstream/status'),
           api('/blacklist/words'), api('/blacklist/influencers'), api('/blacklist/products'),
           api('/assets/publish-records'), api('/qianchuan/notifications'),
           api('/studio/deps'), api('/materials/library'), api('/studio/publish/quotas'), api('/studio/publish/daemon')
@@ -985,17 +997,24 @@
         $('plans-body').innerHTML = (spend.items || []).map(p => `<tr><td><span class="code">${p.ad_id}</span></td><td>${p.plan_name}</td><td>${p.account_name}</td><td><span class="pill ${p.status==='delivering'?'ok':'warn'}">${p.status}</span></td><td>${fmt(p.budget)}</td><td>${fmt(p.spend)}</td><td><strong>${p.actual_roi.toFixed(2)}</strong></td><td><button class="btn sm indigo" onclick="rebuildPlan('${p.ad_id}')">降10%重建</button></td></tr>`).join('') || '<tr><td colspan="8" class="empty">暂无投放计划</td></tr>';
         $('actions-body').innerHTML = (rules.actions || []).map(a => `<tr><td style="color:var(--muted)">${a.created_at.slice(0,19)}</td><td><span class="code">${a.category}</span></td><td>${a.ad_id}</td><td>${a.action}</td><td>${a.reason}</td><td><span class="pill ${a.dry_run?'info':'ok'}">${a.result}</span></td></tr>`).join('') || '<tr><td colspan="6" class="empty">暂无执行记录</td></tr>';
 
+        if (upSt.base_url) $('up-base').value = upSt.base_url;
+        if (upSt.username && !$('up-user').value) $('up-user').value = upSt.username;
+        $('up-logout-btn').style.display = upSt.logged_in ? 'inline-flex' : 'none';
         $('qc-appid').value = qcApp.app_id || '';
         $('qc-redir').value = qcApp.redirect_uri || '';
-        $('qc-app-status').textContent = qcApp.configured ? `已配置 AppID = ${qcApp.app_id} · Token 状态：${qcApp.has_access_token ? '已就绪' : '等待授权'}` : '未配置千川开放平台凭据（本地离线模式仍可完整使用所有管理与规则功能）';
-        $('acc-body').innerHTML = (accs.items || []).map(a => `<tr><td><span class="code">${a.advertiser_id}</span></td><td><strong>${a.name}</strong></td><td>${a.douyin_id||'-'}</td><td style="font-weight:700;color:${a.balance<a.balance_threshold?'var(--bad)':'var(--ok)'}">${fmt(a.balance)}</td><td>${fmt(a.balance_threshold)}</td><td>${a.today_published} / ${a.daily_publish_limit}</td><td><span class="pill ${a.enabled?'ok':'warn'}">${a.enabled?'启用':'停用'}</span></td><td><button class="btn sm" onclick="toggleAcc('${a.advertiser_id}',${!a.enabled})">${a.enabled?'停用':'启用'}</button></td></tr>`).join('') || '<tr><td colspan="8" class="empty">暂无账户</td></tr>';
+        $('qc-app-status').textContent = upSt.logged_in
+          ? `● 通道已连接 | 登录账号：${upSt.username}\n开放平台应用：${upSt.app_name || '千川应用'} (AppID: ${upSt.app_id || qcApp.app_id})\nOAuth 回调：${upSt.redirect_uri || qcApp.redirect_uri}`
+          : (qcApp.configured
+              ? `● 独立 OpenAPI 模式 | AppID: ${qcApp.app_id}`
+              : '○ 尚未连接千川开放平台通道（请在上方输入通道账号与密码登录）');
+        $('acc-body').innerHTML = (accs.items || []).map(a => `<tr><td><span class="code">${a.advertiser_id}</span></td><td><strong>${a.name}</strong></td><td>${a.douyin_id||'-'}</td><td style="font-weight:700;color:${a.balance<a.balance_threshold?'var(--bad)':'var(--ok)'}">${fmt(a.balance)}</td><td>${fmt(a.balance_threshold)}</td><td>${a.today_published} / ${a.daily_publish_limit}</td><td><span class="pill ${a.auth_status==='authorized'?'ok':'warn'}">${a.auth_status}</span></td><td><button class="btn sm" onclick="toggleAcc('${a.advertiser_id}',${!a.enabled})">${a.enabled?'停用':'启用'}</button></td></tr>`).join('') || '<tr><td colspan="8" class="empty">暂无账户</td></tr>';
 
         const fc = deps.ffmpeg_capabilities || {};
         $('deps-box').innerHTML = `
           <div class="dep-chip">FFmpeg 编码 <span class="pill ${deps.ffmpeg?'ok':'bad'}">${deps.ffmpeg ? (fc.recommended_encoder || '已就绪') : '未安装'}</span></div>
           <div class="dep-chip">转场滤镜 xfade <span class="pill ${fc.supports_xfade?'ok':'warn'}">${fc.supports_xfade?'支持':'回退模式'}</span></div>
           <div class="dep-chip">PP-OCRv4 模型 <span class="pill ${deps.ocr_model?'ok':'bad'}">${deps.ocr_model?'已就绪':'缺失'}</span></div>
-          <div class="dep-chip">自动化浏览器 <span class="pill ${deps.chrome?'ok':'warn'}">${deps.chrome?'已就绪':'未找到'}</span></div>
+          <div class="dep-chip">浏览器引擎 <span class="pill ${deps.chrome?'ok':'warn'}">${deps.browser_name || (deps.chrome ? '已就绪' : '未找到')}</span></div>
           <div class="dep-chip">默认输出 <span class="code">${deps.output_dir}</span></div>
         `;
         $('lib-body').innerHTML = (lib.items || []).map(x => `<tr><td><span class="pill info">${x.kind}</span></td><td><strong>${x.name}</strong></td><td style="font-size:11.5px;color:var(--muted)">${x.file_path}</td><td>${x.created_at.slice(0,16)}</td><td><button class="btn sm danger" onclick="delLib(${x.id})">删除</button></td></tr>`).join('') || '<tr><td colspan="5" class="empty">暂无入库资产</td></tr>';
@@ -1054,6 +1073,16 @@
     }
     async function delAlert(id) { await api('/qianchuan/alert-rules/' + id, { method: 'DELETE' }); refreshAll(); }
 
+    async function upstreamLogin() {
+      try {
+        const r = await api('/upstream/login', { method: 'POST', body: JSON.stringify({ username: $('up-user').value.trim(), password: $('up-pass').value, base_url: $('up-base').value.trim() }) });
+        $('up-pass').value = '';
+        toast(`通道已连接：${r.username}（AppID ${r.app_id}），已同步 ${r.accounts_sync ? r.accounts_sync.synced_accounts : 0} 个千川账户`);
+        refreshAll();
+      } catch (e) { toast(e.message); }
+    }
+    async function upstreamLogout() { await api('/upstream/logout', { method: 'POST', body: '{}' }); toast('已断开通道'); refreshAll(); }
+    async function upstreamSyncAll() { try { const r = await api('/upstream/sync-all', { method: 'POST', body: '{}' }); toast(`全量同步完成：账户 ${r.accounts.synced_accounts}、计划 ${r.synced_plans}、订单 ${r.synced_orders}`); refreshAll(); } catch (e) { toast(e.message); } }
     async function saveQcApp() {
       await api('/qianchuan/app', { method: 'PUT', body: JSON.stringify({ app_id: $('qc-appid').value, secret: $('qc-secret').value, access_token: $('qc-token').value, redirect_uri: $('qc-redir').value }) });
       toast('开放平台凭据已保存'); refreshAll();

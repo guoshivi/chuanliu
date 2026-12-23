@@ -15,6 +15,10 @@ if not exist "%BIN%" (
 )
 
 echo [川流不息] 正在启动本地工作台服务 http://127.0.0.1:8765/dashboard ...
-start "" "http://127.0.0.1:8765/dashboard"
+if exist "C:\Program Files\Citro Labs\ego lite\Application\ego.exe" (
+    start "" "C:\Program Files\Citro Labs\ego lite\Application\ego.exe" "http://127.0.0.1:8765/dashboard"
+) else (
+    start "" "http://127.0.0.1:8765/dashboard"
+)
 "%BIN%" serve --host 127.0.0.1 --port 8765
 pause

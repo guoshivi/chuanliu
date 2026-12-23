@@ -3,7 +3,7 @@
 //! and Web-callable Local Media Studio + Douyin CDP Publisher + Background Publish Daemon.
 
 use crate::blacklist::{check_influencers, scan_text};
-use crate::cdp::client::find_chrome;
+use crate::cdp::client::{browser_display_name, find_chrome};
 use crate::cdp::douyin::{check_login_status, open_login_browser, upload_video, UploadOptions};
 use crate::cdp::scheduler::{build_round_robin_plan, compute_quotas, DaemonConfig, PublishDaemon};
 use crate::config::AppConfig;
@@ -18,7 +18,7 @@ use crate::models::{
 };
 use crate::output::{api_err, api_ok};
 use crate::qianchuan::importer::import_products_file;
-use crate::qianchuan::openapi::QianchuanAppConfig;
+use crate::qianchuan::openapi::{QianchuanAppConfig, UpstreamSession};
 use crate::qianchuan::roi::{calculate_roi, DEFAULT_PLATFORM_FEE};
 use crate::qianchuan::rules::{evaluate_rules, rebuild_plan};
 use anyhow::Result;
@@ -37,6 +37,7 @@ use tower_http::cors::{Any, CorsLayer};
 
 const DASHBOARD_HTML: &str = include_str!("../web/index.html");
 const KV_QC_APP: &str = "qianchuan_openapi_app";
+const KV_UPSTREAM: &str = "upstream_openapi_session";
 
 #[derive(Clone)]
 pub struct AppState {
@@ -108,6 +109,11 @@ pub fn build_router(state: AppState) -> Router {
         .route("/api/v1/blacklist/influencers/names", get(bl_inf_names))
         .route("/api/v1/blacklist/influencers/check", post(bl_inf_check))
         .route("/api/v1/blacklist/{kind}/{id}", delete(bl_delete).put(bl_toggle))
+        // Upstream Shared OpenAPI Bridge (Qianchuan OAuth + Accounts + Balance + Plans + Orders)
+        .route("/api/v1/upstream/status", get(upstream_status))
+        .route("/api/v1/upstream/login", post(upstream_login))
+        .route("/api/v1/upstream/logout", post(upstream_logout))
+        .route("/api/v1/upstream/sync-all", post(upstream_sync_all))
         // Qianchuan Accounts, OpenAPI, Spend, Auto-Rules, Auto-Plan Groups, Alert Rules, Rebuild, Notifications, ROI
         .route("/api/v1/qianchuan/app", get(qc_app_get).put(qc_app_set).post(qc_app_set))
         .route("/api/v1/qianchuan/authorize-url", get(qc_authorize_url))
@@ -856,6 +862,77 @@ async fn bl_toggle(
     }
 }
 
+// ---------- Upstream OpenAPI Bridge ----------
+fn load_upstream(db: &Database) -> UpstreamSession {
+    db.get_kv(KV_UPSTREAM)
+        .ok()
+        .flatten()
+        .and_then(|s| serde_json::from_str(&s).ok())
+        .unwrap_or_default()
+}
+
+fn save_upstream(db: &Database, sess: &UpstreamSession) -> Result<()> {
+    db.set_kv(KV_UPSTREAM, &serde_json::to_string(sess)?)
+}
+
+async fn upstream_status(State(st): State<AppState>) -> impl IntoResponse {
+    let s = load_upstream(&st.db);
+    Json(api_ok(json!({
+        "logged_in": s.is_logged_in(),
+        "base_url": s.base_url,
+        "username": s.username,
+        "nickname": s.nickname,
+        "app_id": s.app_id,
+        "app_name": s.app_name,
+        "redirect_uri": s.redirect_uri
+    })))
+}
+
+async fn upstream_login(State(st): State<AppState>, Json(body): Json<Value>) -> impl IntoResponse {
+    let username = str_field(&body, &["username"]);
+    let password = str_field(&body, &["password"]);
+    let base_url = opt_str(&body, &["base_url", "baseUrl"]);
+    if username.is_empty() || password.is_empty() {
+        return Json(api_err(400, "请输入账号与密码"));
+    }
+    match UpstreamSession::login(base_url.as_deref(), &username, &password).await {
+        Ok(mut sess) => {
+            let sync_res = sess.sync_accounts_into_db(&st.db, false).await.ok();
+            let _ = save_upstream(&st.db, &sess);
+            Json(api_ok(json!({
+                "logged_in": true,
+                "username": sess.username,
+                "nickname": sess.nickname,
+                "base_url": sess.base_url,
+                "app_id": sess.app_id,
+                "app_name": sess.app_name,
+                "redirect_uri": sess.redirect_uri,
+                "accounts_sync": sync_res
+            })))
+        }
+        Err(e) => Json(api_err(400, &e.to_string())),
+    }
+}
+
+async fn upstream_logout(State(st): State<AppState>) -> impl IntoResponse {
+    let _ = save_upstream(&st.db, &UpstreamSession::default());
+    Json(api_ok(json!({ "logged_out": true })))
+}
+
+async fn upstream_sync_all(State(st): State<AppState>) -> impl IntoResponse {
+    let mut sess = load_upstream(&st.db);
+    if !sess.is_logged_in() {
+        return Json(api_err(400, "请先在「账户与授权」中登录开放平台通道账号"));
+    }
+    match sess.sync_all_into_db(&st.db).await {
+        Ok(res) => {
+            let _ = save_upstream(&st.db, &sess);
+            Json(api_ok(res))
+        }
+        Err(e) => Json(api_err(500, &e.to_string())),
+    }
+}
+
 // ---------- Qianchuan OpenAPI & Accounts & Rules & Alerts ----------
 fn load_qc_app(db: &Database) -> QianchuanAppConfig {
     db.get_kv(KV_QC_APP)
@@ -866,13 +943,18 @@ fn load_qc_app(db: &Database) -> QianchuanAppConfig {
 }
 
 async fn qc_app_get(State(st): State<AppState>) -> impl IntoResponse {
+    let up = load_upstream(&st.db);
     let app = load_qc_app(&st.db);
+    let up_logged = up.is_logged_in();
+    let app_cfg = app.is_configured();
     Json(api_ok(json!({
-        "configured": app.is_configured(),
-        "app_id": app.app_id,
-        "has_secret": !app.secret.is_empty(),
-        "has_access_token": !app.access_token.is_empty(),
-        "redirect_uri": app.redirect_uri
+        "configured": up_logged || app_cfg,
+        "mode": if up_logged { "upstream" } else if app_cfg { "standalone" } else { "unconfigured" },
+        "app_id": if up_logged && !up.app_id.is_empty() { up.app_id } else { app.app_id },
+        "app_name": up.app_name,
+        "has_secret": up_logged || !app.secret.is_empty(),
+        "has_access_token": up_logged || !app.access_token.is_empty(),
+        "redirect_uri": if up_logged && !up.redirect_uri.is_empty() { up.redirect_uri } else { app.redirect_uri }
     })))
 }
 
@@ -890,6 +972,16 @@ async fn qc_app_set(State(st): State<AppState>, Json(body): Json<Value>) -> impl
 }
 
 async fn qc_authorize_url(State(st): State<AppState>) -> impl IntoResponse {
+    let mut up = load_upstream(&st.db);
+    if up.is_logged_in() {
+        match up.fetch_authorize_url().await {
+            Ok(data) => {
+                let _ = save_upstream(&st.db, &up);
+                return Json(api_ok(data));
+            }
+            Err(e) => return Json(api_err(400, &e.to_string())),
+        }
+    }
     let app = load_qc_app(&st.db);
     match app.build_authorize_url("chuanliu_local_rust") {
         Ok(url) => Json(api_ok(json!({ "url": url }))),
@@ -898,6 +990,21 @@ async fn qc_authorize_url(State(st): State<AppState>) -> impl IntoResponse {
 }
 
 async fn qc_sync_balance(State(st): State<AppState>) -> impl IntoResponse {
+    let mut up = load_upstream(&st.db);
+    if up.is_logged_in() {
+        match up.sync_accounts_into_db(&st.db, true).await {
+            Ok(res) => {
+                let _ = save_upstream(&st.db, &up);
+                return Json(api_ok(json!({
+                    "mode": "upstream",
+                    "synced": res["synced_accounts"],
+                    "total": res["remote_total"],
+                    "errors": []
+                })));
+            }
+            Err(e) => return Json(api_err(500, &e.to_string())),
+        }
+    }
     let app = load_qc_app(&st.db);
     let accounts = st.db.list_accounts().unwrap_or_default();
     let mut synced = 0usize;
@@ -911,7 +1018,7 @@ async fn qc_sync_balance(State(st): State<AppState>) -> impl IntoResponse {
             Err(e) => errors.push(format!("{}: {}", a.advertiser_id, e)),
         }
     }
-    Json(api_ok(json!({ "synced": synced, "total": accounts.len(), "errors": errors })))
+    Json(api_ok(json!({ "mode": "standalone", "synced": synced, "total": accounts.len(), "errors": errors })))
 }
 
 async fn qc_accounts_list(State(st): State<AppState>) -> impl IntoResponse {
@@ -1146,11 +1253,13 @@ async fn studio_deps(State(st): State<AppState>) -> impl IntoResponse {
     let caps = ff.as_deref().and_then(|p| probe_capabilities(p, fp.as_deref()).ok());
     let ocr = st.cfg.resolve_ocr_model();
     let chrome = find_chrome(Some(&st.cfg.chrome_path));
+    let browser_name = chrome.as_deref().map(browser_display_name);
     Json(api_ok(json!({
         "ffmpeg": ff,
         "ffmpeg_capabilities": caps,
         "ocr_model": ocr,
         "chrome": chrome,
+        "browser_name": browser_name,
         "output_dir": st.cfg.output_dir
     })))
 }

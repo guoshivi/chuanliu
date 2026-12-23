@@ -26,13 +26,31 @@ pub fn find_chrome(explicit: Option<&str>) -> Option<PathBuf> {
     if let Some(p) = explicit.filter(|s| !s.trim().is_empty()) {
         candidates.push(PathBuf::from(p));
     }
-    if let Ok(env_p) = std::env::var("DOUBAO_CHROME").or_else(|_| std::env::var("DYUP_CHROME")) {
+    if let Ok(env_p) = std::env::var("CHUANLIU_BROWSER")
+        .or_else(|_| std::env::var("DOUBAO_CHROME"))
+        .or_else(|_| std::env::var("DYUP_CHROME"))
+    {
         if !env_p.trim().is_empty() {
             candidates.push(PathBuf::from(env_p));
         }
     }
     #[cfg(windows)]
     {
+        // Prioritize Ego / Ego Lite browser first
+        for p in [
+            r"C:\Program Files\Citro Labs\ego lite\Application\ego.exe",
+            r"C:\Program Files (x86)\Citro Labs\ego lite\Application\ego.exe",
+        ] {
+            candidates.push(PathBuf::from(p));
+        }
+        if let Some(local) = dirs::data_local_dir() {
+            candidates.push(local.join(r"Citro Labs\ego lite\Application\ego.exe"));
+        }
+        if let Some(home) = dirs::home_dir() {
+            candidates.push(home.join(r".local\share\ego\active_version_dir\ego.exe"));
+            candidates.push(home.join(r".local\share\ego\active_version_dir\ego-browser.exe"));
+        }
+        // Fallback: Chrome / Edge
         for p in [
             r"C:\Program Files\Google\Chrome\Application\chrome.exe",
             r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
@@ -48,6 +66,7 @@ pub fn find_chrome(explicit: Option<&str>) -> Option<PathBuf> {
     #[cfg(not(windows))]
     {
         for p in [
+            "/Applications/Ego.app/Contents/MacOS/Ego",
             "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
             "/usr/bin/google-chrome",
             "/usr/bin/chromium",
@@ -57,6 +76,19 @@ pub fn find_chrome(explicit: Option<&str>) -> Option<PathBuf> {
         }
     }
     candidates.into_iter().find(|p| p.is_file())
+}
+
+pub fn browser_display_name(p: &Path) -> &'static str {
+    let lower = p.to_string_lossy().to_lowercase();
+    if lower.contains("ego") {
+        "Ego 浏览器"
+    } else if lower.contains("chrome") {
+        "Google Chrome"
+    } else if lower.contains("msedge") || lower.contains("edge") {
+        "Microsoft Edge"
+    } else {
+        "Chromium"
+    }
 }
 
 pub fn launch_chrome(
