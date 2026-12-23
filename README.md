@@ -34,6 +34,19 @@ cargo build --release
 
 > 首次打开建议点击右上角 **「填充演示数据」**，即可立即体验 30 天趋势图、爆品榜单、账户盈亏表、订单明细、7 大规则评估和一键重建计划。右上角也支持 **深色 / 浅色主题** 自由切换。
 
+### macOS（M 系列 / Intel）发给朋友怎么用？
+仓库已内置 **GitHub Actions 自动打包**（[`.github/workflows/build-macos.yml`](.github/workflows/build-macos.yml)）：
+1. 打开 GitHub 仓库 → **Actions** → 点开最新的 **Build macOS Packages** 构建记录，下载对应压缩包直接发给朋友：
+   - M1 / M2 / M3 / M4 芯片：下载 `chuanliu-macOS-AppleSilicon-M1-M4`
+   - Intel 芯片：下载 `chuanliu-macOS-Intel`
+2. 朋友解压后，安装视频依赖（终端执行一次即可）：
+   ```bash
+   brew install ffmpeg
+   ```
+   （若要用「商品图去文字」，把 `ppocrv4_det.onnx` 放进解压后的 `models/` 目录即可）
+3. **双击 `启动川流不息.command`**（首次若提示无法打开，右键 →「打开」→「仍要打开」；或在终端执行 `xattr -dr com.apple.quarantine . && chmod +x 启动川流不息.command chuanliu && ./启动川流不息.command`），浏览器会自动打开 `http://127.0.0.1:8765/dashboard`。
+4. 在工作台左侧「**账户与授权**」登录他自己的抖包账号即可复用千川 OpenAPI 通道；浏览器扩展同样加载包里的 `extension/` 文件夹即可。
+
 ---
 
 ## 二、怎么安装配套 Chrome 选品扩展？
