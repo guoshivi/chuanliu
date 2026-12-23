@@ -1,0 +1,31 @@
+{
+  "name": "cli-anything-doubao",
+  "version": "1.0.0",
+  "command": "cli-anything-doubao",
+  "language": "rust",
+  "target_software": "DoubaoEXE + extension-2.9.19 + doubao-ai.cc/dashboard",
+  "reverse_engineered_with": "rea-agents@6.9.0",
+  "methodology": "HKUDS/CLI-Anything",
+  "license_system": "removed",
+  "skill": "./SKILL.md",
+  "harness_spec": "./DOUBAO.md",
+  "test_report": "./TEST.md",
+  "capabilities": [
+    "config",
+    "dashboard",
+    "product",
+    "blacklist",
+    "qianchuan",
+    "media-textclean-onnx",
+    "media-p2v-ffmpeg",
+    "media-mosaic-ffmpeg",
+    "media-audio-loudnorm",
+    "media-compliance-probe",
+    "publish-cdp",
+    "publish-round-robin",
+    "embedded-web-dashboard",
+    "chrome-extension-local",
+    "repl",
+    "json-output"
+  ]
+}

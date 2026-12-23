@@ -1,0 +1,43 @@
+{
+  "manifest_version": 3,
+  "name": "抖包选品辅助 (Local Rust Edition)",
+  "short_name": "抖包选品Rust",
+  "version": "1.0.0",
+  "description": "开源本地版选品与千川辅助扩展：连接本地 cli-anything-doubao Rust 后端，支持百应/罗盘/抖音/考古加选品采集、素材合规预检、高危达人判定与千川保本 ROI 计算。",
+  "minimum_chrome_version": "111",
+  "permissions": ["storage", "activeTab", "downloads", "cookies"],
+  "host_permissions": [
+    "http://127.0.0.1/*",
+    "http://localhost/*",
+    "https://buyin.jinritemai.com/*",
+    "https://compass.jinritemai.com/*",
+    "https://qianchuan.jinritemai.com/*",
+    "https://www.douyin.com/*",
+    "https://www.kaogujia.com/*"
+  ],
+  "background": {
+    "service_worker": "src/background.js",
+    "type": "module"
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://qianchuan.jinritemai.com/*"],
+      "js": ["src/qianchuan-roi.js"],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://buyin.jinritemai.com/*",
+        "https://compass.jinritemai.com/*",
+        "https://www.douyin.com/*",
+        "https://www.kaogujia.com/*"
+      ],
+      "js": ["src/video-probe.js"],
+      "run_at": "document_idle"
+    }
+  ],
+  "action": {
+    "default_title": "抖包选品辅助 (Local Rust)",
+    "default_popup": "src/popup/popup.html"
+  }
+}

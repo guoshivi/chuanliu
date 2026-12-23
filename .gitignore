@@ -1,0 +1,9 @@
+/target
+Cargo.lock
+*.db
+*.db-wal
+*.db-shm
+.env
+data/
+output/
+tmp/

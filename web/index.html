@@ -1,0 +1,344 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>抖包AI · Rust 本地工作台 (cli-anything-doubao)</title>
+  <style>
+    :root {
+      --bg: #0f1117; --surface: #171a23; --surface2: #1f2432; --border: #2a3042;
+      --text: #eef1f7; --muted: #8b95ad; --accent: #ff3d6e; --accent2: #6366f1;
+      --ok: #22c55e; --warn: #f59e0b; --bad: #ef4444;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; background: var(--bg); color: var(--text); display: flex; min-height: 100vh; }
+    aside { width: 228px; background: var(--surface); border-right: 1px solid var(--border); padding: 20px 14px; display: flex; flex-direction: column; gap: 6px; position: sticky; top: 0; height: 100vh; }
+    .brand { display: flex; align-items: center; gap: 10px; padding: 8px 10px 18px; font-weight: 700; font-size: 16px; border-bottom: 1px solid var(--border); margin-bottom: 8px; }
+    .brand-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 12px var(--accent); }
+    .nav-btn { display: flex; align-items: center; justify-content: space-between; width: 100%; padding: 10px 12px; border: none; background: transparent; color: var(--muted); border-radius: 8px; cursor: pointer; font-size: 14px; text-align: left; transition: all .15s; }
+    .nav-btn:hover { background: var(--surface2); color: var(--text); }
+    .nav-btn.active { background: linear-gradient(90deg, rgba(255,61,110,.22), rgba(99,102,241,.16)); color: #fff; font-weight: 600; }
+    .badge { background: var(--accent); color: #fff; font-size: 11px; padding: 1px 7px; border-radius: 999px; }
+    main { flex: 1; padding: 24px 28px; overflow-y: auto; max-width: 1440px; }
+    header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 20px; flex-wrap: wrap; gap: 12px; }
+    h1 { font-size: 20px; font-weight: 700; }
+    .sub { color: var(--muted); font-size: 13px; margin-top: 3px; }
+    .toolbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    button.btn { padding: 8px 14px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface2); color: var(--text); cursor: pointer; font-size: 13px; font-weight: 500; }
+    button.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+    button.btn.indigo { background: var(--accent2); border-color: var(--accent2); color: #fff; }
+    button.btn:hover { opacity: .9; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 14px; margin-bottom: 20px; }
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 16px; }
+    .kpi-label { color: var(--muted); font-size: 12px; margin-bottom: 6px; }
+    .kpi-val { font-size: 22px; font-weight: 700; letter-spacing: -.3px; }
+    .kpi-val.pos { color: var(--ok); }
+    .kpi-val.neg { color: var(--bad); }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { padding: 10px 12px; border-bottom: 1px solid var(--border); text-align: left; }
+    th { color: var(--muted); font-weight: 500; font-size: 12px; }
+    .pill { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; }
+    .pill.ok { background: rgba(34,197,94,.16); color: #4ade80; }
+    .pill.warn { background: rgba(245,158,11,.18); color: #fbbf24; }
+    .pill.bad { background: rgba(239,68,68,.18); color: #f87171; }
+    .pill.info { background: rgba(99,102,241,.2); color: #a5b4fc; }
+    input, select, textarea { background: var(--surface2); border: 1px solid var(--border); color: var(--text); border-radius: 8px; padding: 8px 10px; font-size: 13px; }
+    .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 14px; }
+    .section { display: none; }
+    .section.active { display: block; }
+    .chart-box { height: 180px; width: 100%; margin-top: 10px; }
+    .toast { position: fixed; bottom: 20px; right: 20px; background: var(--surface2); border: 1px solid var(--accent); padding: 10px 16px; border-radius: 10px; font-size: 13px; display: none; z-index: 99; }
+    .code { font-family: ui-monospace, Consolas, monospace; background: #0a0c12; padding: 2px 6px; border-radius: 4px; font-size: 12px; }
+  </style>
+</head>
+<body>
+  <aside>
+    <div class="brand"><span class="brand-dot"></span><span>抖包AI · Rust版</span></div>
+    <button class="nav-btn active" data-tab="overview">数据总览</button>
+    <button class="nav-btn" data-tab="products">选品库 &amp; 我的选品</button>
+    <button class="nav-btn" data-tab="qianchuan">千川管理 &amp; 自动化</button>
+    <button class="nav-btn" data-tab="roi">ROI &amp; 计划命名</button>
+    <button class="nav-btn" data-tab="blacklist">黑名单 &amp; 合规词</button>
+    <button class="nav-btn" data-tab="publish">发布记录 &amp; 媒体</button>
+    <button class="nav-btn" data-tab="messages">消息通知 <span class="badge" id="unread-badge">0</span></button>
+    <div style="margin-top:auto; font-size:11px; color:var(--muted); padding:10px;">
+      CLI-Anything Rust Harness<br/>
+      本地零授权 · 全功能开放
+    </div>
+  </aside>
+
+  <main>
+    <header>
+      <div>
+        <h1 id="page-title">数据总览</h1>
+        <div class="sub" id="page-sub">本地 SQLite + Axum 引擎 · 支持浏览器扩展与 CLI 实时协同</div>
+      </div>
+      <div class="toolbar">
+        <button class="btn" onclick="seedDemo()">填充演示数据</button>
+        <button class="btn primary" onclick="refreshAll()">刷新数据</button>
+      </div>
+    </header>
+
+    <!-- 1. Overview -->
+    <section id="sec-overview" class="section active">
+      <div class="grid" id="kpi-grid"></div>
+      <div class="card" style="margin-bottom:18px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <strong>近 30 天佣金 / 消耗趋势</strong>
+          <span class="sub">紫线：净佣金 · 红虚线：千川消耗</span>
+        </div>
+        <svg id="trend-svg" class="chart-box" viewBox="0 0 800 170"></svg>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;">
+        <div class="card">
+          <strong style="display:block;margin-bottom:10px;">爆品榜单</strong>
+          <table><thead><tr><th>商品</th><th>有效单</th><th>净佣金</th><th>消耗</th><th>利润</th></tr></thead><tbody id="ranking-body"></tbody></table>
+        </div>
+        <div class="card">
+          <strong style="display:block;margin-bottom:10px;">账户盈亏表</strong>
+          <table><thead><tr><th>账户</th><th>有效单</th><th>净佣金</th><th>消耗</th><th>利润</th><th>ROI</th></tr></thead><tbody id="pnl-body"></tbody></table>
+        </div>
+      </div>
+      <div class="card" style="margin-top:16px;">
+        <strong style="display:block;margin-bottom:10px;">订单明细</strong>
+        <table><thead><tr><th>订单号</th><th>商品</th><th>达人</th><th>状态</th><th>成交额</th><th>净佣金</th><th>时间</th></tr></thead><tbody id="orders-body"></tbody></table>
+      </div>
+    </section>
+
+    <!-- 2. Products -->
+    <section id="sec-products" class="section">
+      <div class="card" style="margin-bottom:16px;">
+        <strong style="display:block;margin-bottom:10px;">快速入库（商品池 + 我的选品）</strong>
+        <div class="row">
+          <input id="p-id" placeholder="抖音商品ID (如 3701001001099)" style="width:210px;" />
+          <input id="p-name" placeholder="商品名称" style="width:240px;" />
+          <input id="p-price" type="number" step="0.01" placeholder="价格" style="width:100px;" />
+          <input id="p-comm" type="number" step="0.1" placeholder="佣金率%" style="width:100px;" />
+          <button class="btn primary" onclick="quickAddProduct()">加入选品</button>
+        </div>
+      </div>
+      <div class="card">
+        <strong style="display:block;margin-bottom:10px;">我的选品</strong>
+        <table><thead><tr><th>商品ID</th><th>商品名</th><th>价格</th><th>佣金率</th><th>分组</th><th>素材数</th><th>推送状态</th><th>操作</th></tr></thead><tbody id="mine-body"></tbody></table>
+      </div>
+    </section>
+
+    <!-- 3. Qianchuan -->
+    <section id="sec-qianchuan" class="section">
+      <div class="card" style="margin-bottom:16px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+          <strong>7 大千川自动化规则</strong>
+          <div class="toolbar">
+            <button class="btn" onclick="evalRules(true)">干跑评估 (Dry-Run)</button>
+            <button class="btn indigo" onclick="evalRules(false)">正式执行规则</button>
+          </div>
+        </div>
+        <table><thead><tr><th>规则类别</th><th>名称</th><th>状态</th><th>模式</th><th>参数</th><th>操作</th></tr></thead><tbody id="rules-body"></tbody></table>
+      </div>
+      <div class="card" style="margin-bottom:16px;">
+        <strong style="display:block;margin-bottom:10px;">投放计划列表</strong>
+        <table><thead><tr><th>计划ID</th><th>计划名称</th><th>账户</th><th>状态</th><th>预算</th><th>消耗</th><th>实际ROI</th><th>操作</th></tr></thead><tbody id="plans-body"></tbody></table>
+      </div>
+      <div class="card">
+        <strong style="display:block;margin-bottom:10px;">自动化执行日志</strong>
+        <table><thead><tr><th>时间</th><th>规则</th><th>计划</th><th>动作</th><th>原因</th><th>结果</th></tr></thead><tbody id="actions-body"></tbody></table>
+      </div>
+    </section>
+
+    <!-- 4. ROI Calculator -->
+    <section id="sec-roi" class="section">
+      <div class="card">
+        <strong style="display:block;margin-bottom:12px;">千川保本 ROI 计算器 &amp; 官方计划命名</strong>
+        <div class="row">
+          <label>佣金率(%) <input id="roi-comm" type="number" value="25" step="0.5" style="width:90px;" /></label>
+          <label>退货率(%) <input id="roi-ret" type="number" value="15" step="1" style="width:90px;" /></label>
+          <label>倍数 <input id="roi-mul" type="number" value="1.0" step="0.1" style="width:80px;" /></label>
+          <label>客单价 <input id="roi-price" type="number" value="99" step="1" style="width:90px;" /></label>
+          <label>商品ID <input id="roi-pid" value="3701001001001" style="width:160px;" /></label>
+          <button class="btn primary" onclick="calcRoi()">计算 ROI</button>
+        </div>
+        <div class="row">
+          <input id="roi-tpl" value="{日期10.24}(佣{佣金率}%--保本{结算保本ROI})-{商品ID}" style="width:520px;" />
+        </div>
+        <div id="roi-out" class="card" style="background:var(--surface2);margin-top:10px;">点击“计算 ROI”查看结果</div>
+      </div>
+    </section>
+
+    <!-- 5. Blacklist -->
+    <section id="sec-blacklist" class="section">
+      <div class="card" style="margin-bottom:16px;">
+        <strong style="display:block;margin-bottom:10px;">实时合规词检测引擎</strong>
+        <div class="row">
+          <input id="scan-input" placeholder="输入商品标题或视频口播文案测试违规词..." style="flex:1;min-width:280px;" />
+          <button class="btn primary" onclick="scanWords()">检测违规词</button>
+        </div>
+        <div id="scan-result" style="font-size:13px;color:var(--muted);"></div>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:16px;">
+        <div class="card">
+          <strong style="display:block;margin-bottom:10px;">违规词库</strong>
+          <div class="row">
+            <input id="bw-word" placeholder="新增违规词" style="width:160px;" />
+            <select id="bw-cat"><option>绝对化用语</option><option>医疗承诺</option><option>虚假宣传</option><option>价格欺诈</option><option>其他</option></select>
+            <button class="btn" onclick="addWord()">新增</button>
+          </div>
+          <table><thead><tr><th>词汇</th><th>类别</th><th>级别</th><th>来源</th></tr></thead><tbody id="words-body"></tbody></table>
+        </div>
+        <div class="card">
+          <strong style="display:block;margin-bottom:10px;">高危达人黑名单</strong>
+          <div class="row">
+            <input id="bi-name" placeholder="达人昵称" style="width:140px;" />
+            <input id="bi-reason" placeholder="原因" style="width:160px;" />
+            <button class="btn" onclick="addInfluencer()">新增</button>
+          </div>
+          <table><thead><tr><th>昵称</th><th>抖音号</th><th>级别</th><th>原因</th></tr></thead><tbody id="inf-body"></tbody></table>
+        </div>
+      </div>
+    </section>
+
+    <!-- 6. Publish & Media -->
+    <section id="sec-publish" class="section">
+      <div class="card" style="margin-bottom:16px;">
+        <strong style="display:block;margin-bottom:8px;">本地 CLI 媒体与发布快捷命令</strong>
+        <div style="line-height:1.9;font-size:13px;color:var(--muted);">
+          <div>• 商品图 ONNX 去文字：<span class="code">cli-anything-doubao media textclean ./imgs --json</span></div>
+          <div>• 图转视频经典渲染：<span class="code">cli-anything-doubao media p2v ./imgs -o out.mp4 --bgm bgm.mp3 --json</span></div>
+          <div>• 多宫格拼图视频：<span class="code">cli-anything-doubao media mosaic ./imgs -o mosaic.mp4 --layout two_by_two --json</span></div>
+          <div>• 千川素材合规检测：<span class="code">cli-anything-doubao media probe ./video.mp4 --json</span></div>
+          <div>• 抖音多账号轮询发布计划：<span class="code">cli-anything-doubao publish plan ./output --json</span></div>
+        </div>
+      </div>
+      <div class="card">
+        <strong style="display:block;margin-bottom:10px;">发布记录</strong>
+        <table><thead><tr><th>时间</th><th>账户</th><th>商品ID</th><th>标题</th><th>状态</th><th>视频路径</th></tr></thead><tbody id="pub-body"></tbody></table>
+      </div>
+    </section>
+
+    <!-- 7. Messages -->
+    <section id="sec-messages" class="section">
+      <div class="card">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+          <strong>消息通知</strong>
+          <button class="btn" onclick="markAllRead()">全部已读</button>
+        </div>
+        <table><thead><tr><th>分组</th><th>级别</th><th>标题</th><th>内容</th><th>状态</th><th>时间</th></tr></thead><tbody id="msg-body"></tbody></table>
+      </div>
+    </section>
+  </main>
+
+  <div id="toast" class="toast"></div>
+  <script>
+    const $ = id => document.getElementById(id);
+    const fmt = n => '¥' + Number(n || 0).toFixed(2);
+    function toast(msg) { const t = $('toast'); t.textContent = msg; t.style.display = 'block'; setTimeout(() => t.style.display = 'none', 2600); }
+    async function api(path, opts = {}) {
+      const res = await fetch('/api/v1' + path, { headers: { 'Content-Type': 'application/json' }, ...opts });
+      const j = await res.json();
+      if (j.code !== 0) throw new Error(j.msg || 'API Error');
+      return j.data;
+    }
+    const titles = {
+      overview: ['数据总览', '今日概览 · 爆品榜单 · 账户盈亏表 · 订单明细'],
+      products: ['选品库 & 我的选品', '商品池入库、分组管理与桌面端推送队列'],
+      qianchuan: ['千川管理 & 自动化规则', '7 大自动化规则引擎（亏损关停/自动删计划/加预算/成本监控/素材清理/计划重建/自动建计划）'],
+      roi: ['ROI 计算器 & 计划命名', '公式：保本 ROI = 1 / (佣金率 × 0.9 × (1 - 退货率)) × 倍数'],
+      blacklist: ['黑名单 & 合规词引擎', '违规商品、高危达人子串匹配与实时合规词检测'],
+      publish: ['发布记录 & 媒体工坊', 'DoubaoEXE 同款 ONNX 去文字 / P2V / 拼图渲染 / CDP 发布'],
+      messages: ['消息通知', '余额预警、规则命中与系统通知']
+    };
+    document.querySelectorAll('.nav-btn').forEach(btn => {
+      btn.onclick = () => {
+        document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+        document.querySelectorAll('.section').forEach(s => s.classList.remove('active'));
+        btn.classList.add('active');
+        const tab = btn.dataset.tab;
+        $('sec-' + tab).classList.add('active');
+        $('page-title').textContent = titles[tab][0];
+        $('page-sub').textContent = titles[tab][1];
+      };
+    });
+
+    function drawTrend(trend) {
+      const svg = $('trend-svg');
+      if (!trend || !trend.length) { svg.innerHTML = '<text x="20" y="90" fill="#8b95ad" font-size="13">暂无趋势数据，可点击右上角“填充演示数据”体验完整看板</text>'; return; }
+      const maxVal = Math.max(10, ...trend.flatMap(t => [t.net_commission, t.spend]));
+      const W = 760, H = 130, padX = 20, padY = 15;
+      const step = trend.length > 1 ? W / (trend.length - 1) : 0;
+      const pts = key => trend.map((t, i) => `${padX + i * step},${padY + H - (t[key] / maxVal) * H}`).join(' ');
+      svg.innerHTML = `
+        <line x1="20" y1="${padY+H}" x2="780" y2="${padY+H}" stroke="#2a3042" />
+        <polyline fill="none" stroke="#8b5cf6" stroke-width="2.5" points="${pts('net_commission')}" />
+        <polyline fill="none" stroke="#ef4444" stroke-width="2" stroke-dasharray="6,4" points="${pts('spend')}" />
+        ${trend.map((t, i) => `<circle cx="${padX + i * step}" cy="${padY + H - (t.net_commission / maxVal) * H}" r="3.5" fill="#8b5cf6"><title>${t.date} 净佣金:${fmt(t.net_commission)} 消耗:${fmt(t.spend)}</title></circle>`).join('')}
+      `;
+    }
+
+    async function refreshAll() {
+      try {
+        const [ov, pnl, rank, orders, mine, rules, spend, words, infs, pubs, msgs] = await Promise.all([
+          api('/dashboard/overview'),
+          api('/dashboard/account-pnl'),
+          api('/dashboard/product-ranking'),
+          api('/orders/live'),
+          api('/products/mine'),
+          api('/qianchuan/auto-rules'),
+          api('/qianchuan/spend'),
+          api('/blacklist/words'),
+          api('/blacklist/influencers'),
+          api('/assets/publish-records'),
+          api('/qianchuan/notifications')
+        ]);
+
+        $('unread-badge').textContent = ov.unread_notifications || 0;
+        $('kpi-grid').innerHTML = [
+          ['预估净佣金', fmt(ov.net_commission), ov.net_commission >= 0 ? 'pos' : ''],
+          ['千川消耗', fmt(ov.spend), ''],
+          ['预估利润', fmt(ov.profit), ov.profit >= 0 ? 'pos' : 'neg'],
+          ['有效销售额', fmt(ov.valid_sales), ''],
+          ['有效单数', `${ov.valid_orders} (退${ov.refund_orders})`, ''],
+          ['投产比 ROI', ov.roi.toFixed(2), ''],
+          ['单成本', ov.cost_per_order != null ? fmt(ov.cost_per_order) : '—', ''],
+          ['在投账户', ov.active_accounts, '']
+        ].map(([k, v, cls]) => `<div class="card"><div class="kpi-label">${k}</div><div class="kpi-val ${cls}">${v}</div></div>`).join('');
+        drawTrend(ov.trend);
+
+        $('ranking-body').innerHTML = (rank.items || []).map(r => `<tr><td>${r.product_name || r.product_id}</td><td>${r.valid_orders}</td><td>${fmt(r.net_commission)}</td><td>${fmt(r.spend)}</td><td style="color:${r.profit>=0?'#4ade80':'#f87171'}">${fmt(r.profit)}</td></tr>`).join('') || '<tr><td colspan="5" style="color:var(--muted)">暂无数据</td></tr>';
+        $('pnl-body').innerHTML = (pnl.items || []).map(r => `<tr><td>${r.account_name}</td><td>${r.valid_orders}</td><td>${fmt(r.net_commission)}</td><td>${fmt(r.spend)}</td><td style="color:${r.profit>=0?'#4ade80':'#f87171'}">${fmt(r.profit)}</td><td>${r.roi.toFixed(2)}</td></tr>`).join('') || '<tr><td colspan="6" style="color:var(--muted)">暂无数据</td></tr>';
+        $('orders-body').innerHTML = (orders.items || []).map(o => `<tr><td>${o.order_no}</td><td>${o.product_name}</td><td>${o.author_name}</td><td><span class="pill ${o.status==='refund'?'bad':'ok'}">${o.status}</span></td><td>${fmt(o.pay_amount)}</td><td>${fmt(o.net_commission)}</td><td>${o.paid_at.slice(0,16)}</td></tr>`).join('') || '<tr><td colspan="7" style="color:var(--muted)">暂无订单</td></tr>';
+        $('mine-body').innerHTML = (mine.items || []).map(m => `<tr><td>${m.ext_product_id}</td><td>${m.product_name}</td><td>${fmt(m.price)}</td><td>${(m.commission_rate*100).toFixed(1)}%</td><td>${m.group_name||'-'}</td><td>${m.material_count}</td><td><span class="pill info">${m.push_status}</span></td><td><button class="btn" onclick="delMine(${m.id})">移除</button></td></tr>`).join('') || '<tr><td colspan="8" style="color:var(--muted)">暂无选品</td></tr>';
+        $('rules-body').innerHTML = (rules.rules || []).map(r => `<tr><td><span class="code">${r.category}</span></td><td>${r.name}</td><td><span class="pill ${r.enabled?'ok':'warn'}">${r.enabled?'已启用':'未启用'}</span></td><td><span class="pill ${r.dry_run?'info':'bad'}">${r.dry_run?'干跑':'真实'}</span></td><td style="font-size:11px;color:var(--muted);max-width:340px;overflow:hidden;text-overflow:ellipsis;">${JSON.stringify(r.config_json)}</td><td><button class="btn" onclick="toggleRule('${r.category}',${!r.enabled})">${r.enabled?'停用':'启用'}</button></td></tr>`).join('');
+        $('plans-body').innerHTML = (spend.items || []).map(p => `<tr><td>${p.ad_id}</td><td>${p.plan_name}</td><td>${p.account_name}</td><td><span class="pill ${p.status==='delivering'?'ok':'warn'}">${p.status}</span></td><td>${fmt(p.budget)}</td><td>${fmt(p.spend)}</td><td>${p.actual_roi.toFixed(2)}</td><td><button class="btn" onclick="rebuildPlan('${p.ad_id}')">重建(降ROI 10%)</button></td></tr>`).join('') || '<tr><td colspan="8" style="color:var(--muted)">暂无计划</td></tr>';
+        $('actions-body').innerHTML = (rules.actions || []).map(a => `<tr><td>${a.created_at.slice(0,19)}</td><td>${a.category}</td><td>${a.ad_id}</td><td>${a.action}</td><td>${a.reason}</td><td><span class="pill ${a.dry_run?'info':'ok'}">${a.result}</span></td></tr>`).join('') || '<tr><td colspan="6" style="color:var(--muted)">暂无执行记录</td></tr>';
+        $('words-body').innerHTML = (words.items || []).map(w => `<tr><td>${w.word}</td><td>${w.category}</td><td><span class="pill bad">${w.level}</span></td><td>${w.source}</td></tr>`).join('');
+        $('inf-body').innerHTML = (infs.items || []).map(x => `<tr><td>${x.name}</td><td>${x.account||'-'}</td><td><span class="pill bad">${x.level}</span></td><td>${x.reason}</td></tr>`).join('') || '<tr><td colspan="4" style="color:var(--muted)">暂无高危达人</td></tr>';
+        $('pub-body').innerHTML = (pubs.items || []).map(p => `<tr><td>${p.published_at.slice(0,19)}</td><td>${p.account_name}</td><td>${p.product_id||'-'}</td><td>${p.title}</td><td><span class="pill info">${p.status}</span></td><td style="font-size:11px;">${p.video_path}</td></tr>`).join('') || '<tr><td colspan="6" style="color:var(--muted)">暂无发布记录</td></tr>';
+        $('msg-body').innerHTML = (msgs.items || []).map(m => `<tr><td>${m.group_name}</td><td><span class="pill ${m.level==='warning'?'warn':'info'}">${m.level}</span></td><td>${m.title}</td><td>${m.body}</td><td>${m.is_read?'已读':'未读'}</td><td>${m.created_at.slice(0,19)}</td></tr>`).join('') || '<tr><td colspan="6" style="color:var(--muted)">暂无消息</td></tr>';
+      } catch (e) { toast('刷新失败: ' + e.message); }
+    }
+
+    async function seedDemo() { await api('/demo/seed', { method: 'POST' }); toast('演示数据已填充'); refreshAll(); }
+    async function quickAddProduct() {
+      const pid = $('p-id').value.trim(); if (!pid) return toast('请填写商品ID');
+      await api('/products/mine/batch', { method: 'POST', body: JSON.stringify({ items: [{ productId: pid, productName: $('p-name').value.trim(), price: Number($('p-price').value||0), commission_rate: Number($('p-comm').value||0) }] }) });
+      toast('已加入选品'); refreshAll();
+    }
+    async function delMine(id) { await api('/products/mine/' + id, { method: 'DELETE' }); toast('已移除'); refreshAll(); }
+    async function toggleRule(cat, enabled) { await api('/qianchuan/auto-rules/' + cat, { method: 'PUT', body: JSON.stringify({ enabled }) }); toast('规则已更新'); refreshAll(); }
+    async function evalRules(dry) { const r = await api('/qianchuan/auto-rules/eval', { method: 'POST', body: JSON.stringify({ dry_run: dry }) }); toast(`评估完成: 命中 ${r.triggered_count} 条`); refreshAll(); }
+    async function rebuildPlan(adId) { const r = await api('/qianchuan/plans/rebuild', { method: 'POST', body: JSON.stringify({ ad_id: adId, roi_drop_pct: 10, dry_run: false }) }); toast(`重建成功: ${r.new_ad_id} (ROI ${r.new_roi})`); refreshAll(); }
+    async function calcRoi() {
+      const r = await api('/roi/calc', { method: 'POST', body: JSON.stringify({ commission_rate: Number($('roi-comm').value), return_rate_pct: Number($('roi-ret').value), multiplier: Number($('roi-mul').value), price: Number($('roi-price').value), product_id: $('roi-pid').value, name_template: $('roi-tpl').value }) });
+      $('roi-out').innerHTML = `<div>保本 ROI：<strong>${r.base_roi}</strong> · 目标 ROI：<strong>${r.target_roi}</strong> · 单笔净佣：<strong>${fmt(r.net_commission_per_order)}</strong></div><div style="margin-top:6px;">计划名：<span class="code">${r.rendered_plan_name}</span></div>`;
+    }
+    async function scanWords() {
+      const r = await api('/blacklist/words/scan', { method: 'POST', body: JSON.stringify({ text: $('scan-input').value }) });
+      $('scan-result').innerHTML = r.clean ? '<span class="pill ok">通过：未命中违规词</span>' : `<span class="pill bad">命中 ${r.hit_count} 个违规词</span> ` + r.hits.map(h => `[${h.category}] ${h.word}`).join('、');
+    }
+    async function addWord() { await api('/blacklist/words', { method: 'POST', body: JSON.stringify({ word: $('bw-word').value, category: $('bw-cat').value }) }); $('bw-word').value=''; toast('已新增违规词'); refreshAll(); }
+    async function addInfluencer() { await api('/blacklist/influencers', { method: 'POST', body: JSON.stringify({ name: $('bi-name').value, reason: $('bi-reason').value }) }); $('bi-name').value=''; toast('已新增高危达人'); refreshAll(); }
+    async function markAllRead() { await api('/qianchuan/notifications/read', { method: 'POST', body: JSON.stringify({}) }); toast('已全部标为已读'); refreshAll(); }
+
+    refreshAll();
+  </script>
+</body>
+</html>
