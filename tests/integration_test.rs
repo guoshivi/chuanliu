@@ -1,19 +1,19 @@
-use cli_anything_doubao::blacklist::{check_influencers, is_product_banned, scan_text};
-use cli_anything_doubao::cdp::douyin::clean_tags;
-use cli_anything_doubao::cdp::scheduler::build_round_robin_plan;
-use cli_anything_doubao::config::AppConfig;
-use cli_anything_doubao::db::Database;
-use cli_anything_doubao::media::mosaic::{render_mosaic, MosaicOptions};
-use cli_anything_doubao::media::p2v::{collage_template_cells, render_p2v, P2vOptions};
-use cli_anything_doubao::qianchuan::openapi::QianchuanAppConfig;
-use cli_anything_doubao::media::probe::{evaluate_compliance, probe_file};
-use cli_anything_doubao::media::textclean::{
+use chuanliu::blacklist::{check_influencers, is_product_banned, scan_text};
+use chuanliu::cdp::douyin::clean_tags;
+use chuanliu::cdp::scheduler::build_round_robin_plan;
+use chuanliu::config::AppConfig;
+use chuanliu::db::Database;
+use chuanliu::media::mosaic::{render_mosaic, MosaicOptions};
+use chuanliu::media::p2v::{collage_template_cells, render_p2v, P2vOptions};
+use chuanliu::qianchuan::openapi::QianchuanAppConfig;
+use chuanliu::media::probe::{evaluate_compliance, probe_file};
+use chuanliu::media::textclean::{
     connected_boxes, inpaint_boxes, to_image_boxes, CleanOptions, TextBox, TextCleaner,
 };
-use cli_anything_doubao::qianchuan::importer::import_products_file;
-use cli_anything_doubao::qianchuan::roi::{calculate_roi, DEFAULT_PLATFORM_FEE};
-use cli_anything_doubao::qianchuan::rules::{evaluate_rules, rebuild_plan};
-use cli_anything_doubao::server::{build_router, AppState};
+use chuanliu::qianchuan::importer::import_products_file;
+use chuanliu::qianchuan::roi::{calculate_roi, DEFAULT_PLATFORM_FEE};
+use chuanliu::qianchuan::rules::{evaluate_rules, rebuild_plan};
+use chuanliu::server::{build_router, AppState};
 use image::{Rgb, RgbImage};
 use std::fs;
 use tempfile::tempdir;
@@ -314,7 +314,7 @@ async fn test_axum_http_api_e2e() {
     // 1. Health
     let h: serde_json::Value = client.get(format!("{}/health", base)).send().await.unwrap().json().await.unwrap();
     assert_eq!(h["code"], 0);
-    assert_eq!(h["app"], "cli-anything-doubao");
+    assert_eq!(h["app"], "chuanliu");
 
     // 2. Seed demo data
     let s: serde_json::Value = client.post(format!("{}/api/v1/demo/seed", base)).send().await.unwrap().json().await.unwrap();

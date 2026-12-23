@@ -24,9 +24,9 @@ use std::path::{Path, PathBuf};
 
 #[derive(Parser, Debug)]
 #[command(
-    name = "cli-anything-doubao",
+    name = "chuanliu",
     version,
-    about = "Agent-native Rust CLI-Anything harness replicating DoubaoEXE + extension-2.9.19 + doubao-ai.cc/dashboard (zero license gating)"
+    about = "川流不息 (Chuanliu) — 全本地 Rust 一体化选品、媒体工坊、千川自动化与抖音发布工作台 (CLI-Anything)"
 )]
 pub struct Cli {
     /// Emit strict JSON envelope { ok, command, data|error } on stdout

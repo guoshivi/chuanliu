@@ -167,14 +167,14 @@ fn default_roi_multiplier() -> f64 { 1.0 }
 fn default_daily_budget() -> f64 { 300.0 }
 
 pub fn default_base_dir() -> PathBuf {
-    if let Ok(env_dir) = std::env::var("DOUBAO_HOME") {
+    if let Ok(env_dir) = std::env::var("CHUANLIU_HOME").or_else(|_| std::env::var("DOUBAO_HOME")) {
         if !env_dir.trim().is_empty() {
             return PathBuf::from(env_dir);
         }
     }
     dirs::data_local_dir()
         .unwrap_or_else(|| PathBuf::from("."))
-        .join("cli-anything-doubao")
+        .join("chuanliu")
 }
 
 pub fn default_config_path() -> PathBuf {
@@ -232,7 +232,7 @@ impl AppConfig {
         let dir = override_data_dir
             .map(PathBuf::from)
             .unwrap_or_else(|| PathBuf::from(&self.data_dir));
-        dir.join("doubao.db")
+        dir.join("chuanliu.db")
     }
 
     pub fn ensure_dirs(&self, override_data_dir: Option<&Path>) -> Result<()> {

@@ -1,12 +1,12 @@
 [package]
-name = "cli-anything-doubao"
+name = "chuanliu"
 version = "1.0.0"
 edition = "2021"
-description = "Agent-native Rust CLI-Anything harness, local backend/dashboard, FFmpeg P2V/mosaic renderer, ONNX OCR text cleaner, Qianchuan automation engine, and Douyin CDP publisher — reverse-engineered from DoubaoEXE, extension-2.9.19, and doubao-ai.cc using REA."
+description = "川流不息 (Chuanliu) — Agent-native Rust CLI-Anything harness, self-hosted Web Dashboard, pure-Rust PP-OCRv4 ONNX text cleaner, FFmpeg P2V/Mosaic studio, Qianchuan automation engine, Douyin CDP publisher, and local Chrome extension."
 license = "MIT"
 
 [[bin]]
-name = "cli-anything-doubao"
+name = "chuanliu"
 path = "src/main.rs"
 
 [dependencies]

@@ -1,80 +1,448 @@
 <!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-theme="dark">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>抖包AI · Rust 全功能工作台 (cli-anything-doubao)</title>
+  <title>川流不息 · 智能电商投流与创作工作台</title>
   <style>
     :root {
-      --bg: #0c0e14; --surface: #141822; --surface2: #1c2231; --border: #283044;
-      --text: #eef1f7; --muted: #8b95ad; --accent: #ff3d6e; --accent2: #6366f1;
-      --ok: #22c55e; --warn: #f59e0b; --bad: #ef4444;
+      --bg: #070a12;
+      --bg-glow-1: rgba(14, 165, 233, 0.13);
+      --bg-glow-2: rgba(99, 102, 241, 0.11);
+      --sidebar: rgba(12, 16, 28, 0.88);
+      --surface: rgba(17, 22, 36, 0.86);
+      --surface-solid: #111624;
+      --surface2: rgba(26, 33, 52, 0.9);
+      --border: rgba(148, 163, 184, 0.13);
+      --border-hover: rgba(56, 189, 248, 0.36);
+      --text: #f1f5f9;
+      --text-2: #cbd5e1;
+      --muted: #8292aa;
+      --brand-from: #06b6d4;
+      --brand-to: #6366f1;
+      --accent: #38bdf8;
+      --rose: #fb7185;
+      --ok: #34d399;
+      --warn: #fbbf24;
+      --bad: #f87171;
+      --shadow: 0 10px 34px rgba(0, 0, 0, 0.38);
+      --code-bg: #080c16;
+    }
+    [data-theme="light"] {
+      --bg: #f4f7fb;
+      --bg-glow-1: rgba(6, 182, 212, 0.11);
+      --bg-glow-2: rgba(99, 102, 241, 0.08);
+      --sidebar: rgba(255, 255, 255, 0.92);
+      --surface: rgba(255, 255, 255, 0.92);
+      --surface-solid: #ffffff;
+      --surface2: #f1f5f9;
+      --border: rgba(15, 23, 42, 0.09);
+      --border-hover: rgba(6, 182, 212, 0.45);
+      --text: #0f172a;
+      --text-2: #334155;
+      --muted: #64748b;
+      --accent: #0284c7;
+      --shadow: 0 8px 28px rgba(15, 23, 42, 0.06);
+      --code-bg: #eef2f8;
     }
     * { box-sizing: border-box; margin: 0; padding: 0; }
-    body { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif; background: var(--bg); color: var(--text); display: flex; min-height: 100vh; }
-    aside { width: 236px; background: var(--surface); border-right: 1px solid var(--border); padding: 18px 12px; display: flex; flex-direction: column; gap: 5px; position: sticky; top: 0; height: 100vh; overflow-y: auto; }
-    .brand { display: flex; align-items: center; gap: 10px; padding: 6px 10px 16px; font-weight: 700; font-size: 15px; border-bottom: 1px solid var(--border); margin-bottom: 6px; }
-    .brand-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 12px var(--accent); }
-    .nav-btn { display: flex; align-items: center; justify-content: space-between; width: 100%; padding: 9px 12px; border: none; background: transparent; color: var(--muted); border-radius: 8px; cursor: pointer; font-size: 13.5px; text-align: left; transition: all .15s; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Inter", "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei", sans-serif;
+      background-color: var(--bg);
+      background-image:
+        radial-gradient(900px 460px at 14% -8%, var(--bg-glow-1), transparent 65%),
+        radial-gradient(760px 420px at 88% 0%, var(--bg-glow-2), transparent 65%);
+      background-attachment: fixed;
+      color: var(--text);
+      display: flex;
+      min-height: 100vh;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    /* Sidebar */
+    aside {
+      width: 248px;
+      background: var(--sidebar);
+      backdrop-filter: blur(20px);
+      border-right: 1px solid var(--border);
+      padding: 20px 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      position: sticky;
+      top: 0;
+      height: 100vh;
+      overflow-y: auto;
+      z-index: 20;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 4px 10px 18px;
+      margin-bottom: 10px;
+      border-bottom: 1px solid var(--border);
+    }
+    .brand-logo {
+      width: 36px;
+      height: 36px;
+      border-radius: 11px;
+      background: linear-gradient(135deg, var(--brand-from), var(--brand-to));
+      display: grid;
+      place-items: center;
+      box-shadow: 0 6px 20px rgba(6, 182, 212, 0.34);
+      flex-shrink: 0;
+    }
+    .brand-title { font-size: 16px; font-weight: 800; letter-spacing: 0.4px; line-height: 1.15; }
+    .brand-en { font-size: 10.5px; color: var(--muted); letter-spacing: 1.4px; font-weight: 600; margin-top: 2px; }
+    .nav-group { font-size: 10.5px; color: var(--muted); text-transform: uppercase; letter-spacing: 1px; padding: 10px 12px 4px; font-weight: 600; }
+    .nav-btn {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      width: 100%;
+      padding: 9.5px 12px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--muted);
+      border-radius: 10px;
+      cursor: pointer;
+      font-size: 13.5px;
+      font-weight: 500;
+      text-align: left;
+      transition: all .18s cubic-bezier(.4, 0, .2, 1);
+    }
+    .nav-btn svg { width: 17px; height: 17px; flex-shrink: 0; opacity: .82; }
     .nav-btn:hover { background: var(--surface2); color: var(--text); }
-    .nav-btn.active { background: linear-gradient(90deg, rgba(255,61,110,.24), rgba(99,102,241,.18)); color: #fff; font-weight: 600; }
-    .badge { background: var(--accent); color: #fff; font-size: 11px; padding: 1px 7px; border-radius: 999px; }
-    main { flex: 1; padding: 22px 26px; overflow-y: auto; max-width: 1500px; }
-    header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 18px; flex-wrap: wrap; gap: 12px; }
-    h1 { font-size: 20px; font-weight: 700; }
-    h3 { font-size: 14.5px; font-weight: 600; margin-bottom: 10px; }
+    .nav-btn.active {
+      background: linear-gradient(135deg, rgba(6, 182, 212, 0.16), rgba(99, 102, 241, 0.16));
+      border-color: rgba(56, 189, 248, 0.28);
+      color: var(--text);
+      font-weight: 600;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    }
+    .nav-btn.active svg { color: var(--accent); opacity: 1; }
+    .nav-badge {
+      margin-left: auto;
+      background: linear-gradient(135deg, #f43f5e, #ec4899);
+      color: #fff;
+      font-size: 10.5px;
+      font-weight: 700;
+      padding: 1px 7px;
+      border-radius: 999px;
+      min-width: 20px;
+      text-align: center;
+    }
+    .aside-foot {
+      margin-top: auto;
+      padding: 12px;
+      border-radius: 12px;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      font-size: 11.5px;
+      color: var(--muted);
+      line-height: 1.65;
+    }
+    .status-dot {
+      display: inline-block;
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--ok);
+      box-shadow: 0 0 8px var(--ok);
+      margin-right: 6px;
+    }
+
+    /* Main Layout */
+    main {
+      flex: 1;
+      padding: 26px 32px 44px;
+      overflow-y: auto;
+      max-width: 1520px;
+      width: 100%;
+    }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 22px;
+      flex-wrap: wrap;
+      gap: 14px;
+    }
+    h1 {
+      font-size: 23px;
+      font-weight: 800;
+      letter-spacing: -0.3px;
+      background: linear-gradient(120deg, var(--text) 35%, var(--accent));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    h3 {
+      font-size: 14.5px;
+      font-weight: 700;
+      margin-bottom: 12px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      color: var(--text);
+    }
     .sub { color: var(--muted); font-size: 12.5px; margin-top: 3px; }
-    .toolbar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
-    button.btn { padding: 7px 13px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface2); color: var(--text); cursor: pointer; font-size: 12.5px; font-weight: 500; }
-    button.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
-    button.btn.indigo { background: var(--accent2); border-color: var(--accent2); color: #fff; }
-    button.btn.ok { background: #16a34a; border-color: #16a34a; color: #fff; }
-    button.btn.sm { padding: 4px 9px; font-size: 11.5px; }
-    button.btn:hover { opacity: .9; }
-    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 16px; }
-    .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px; }
-    .card { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 15px; margin-bottom: 16px; }
-    .kpi-label { color: var(--muted); font-size: 12px; margin-bottom: 5px; }
-    .kpi-val { font-size: 21px; font-weight: 700; letter-spacing: -.3px; }
+    .toolbar { display: flex; gap: 9px; align-items: center; flex-wrap: wrap; }
+
+    /* Buttons */
+    button.btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 8px 14px;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      background: var(--surface2);
+      color: var(--text);
+      cursor: pointer;
+      font-size: 12.5px;
+      font-weight: 600;
+      transition: all .16s ease;
+    }
+    button.btn:hover { border-color: var(--border-hover); transform: translateY(-1px); }
+    button.btn:active { transform: translateY(0); }
+    button.btn.primary {
+      background: linear-gradient(135deg, var(--brand-from), var(--brand-to));
+      border-color: transparent;
+      color: #fff;
+      box-shadow: 0 4px 16px rgba(6, 182, 212, 0.28);
+    }
+    button.btn.indigo {
+      background: linear-gradient(135deg, #6366f1, #8b5cf6);
+      border-color: transparent;
+      color: #fff;
+      box-shadow: 0 4px 14px rgba(99, 102, 241, 0.28);
+    }
+    button.btn.ok {
+      background: linear-gradient(135deg, #10b981, #059669);
+      border-color: transparent;
+      color: #fff;
+    }
+    button.btn.danger {
+      background: rgba(239, 68, 68, 0.14);
+      border-color: rgba(239, 68, 68, 0.3);
+      color: #f87171;
+    }
+    button.btn.sm { padding: 4.5px 10px; font-size: 11.5px; border-radius: 7px; }
+
+    /* Cards & Grids */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 14px;
+      margin-bottom: 18px;
+    }
+    .kpi-card {
+      position: relative;
+      overflow: hidden;
+      background: var(--surface);
+      backdrop-filter: blur(14px);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px 18px;
+      box-shadow: var(--shadow);
+      transition: border-color .2s, transform .2s;
+    }
+    .kpi-card::before {
+      content: "";
+      position: absolute;
+      inset: 0 0 auto 0;
+      height: 2.5px;
+      background: var(--bar, linear-gradient(90deg, var(--brand-from), var(--brand-to)));
+      opacity: 0.85;
+    }
+    .kpi-card:hover { border-color: var(--border-hover); transform: translateY(-2px); }
+    .kpi-label { color: var(--muted); font-size: 12px; font-weight: 500; margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center; }
+    .kpi-val { font-size: 24px; font-weight: 800; letter-spacing: -0.5px; font-variant-numeric: tabular-nums; }
     .kpi-val.pos { color: var(--ok); }
     .kpi-val.neg { color: var(--bad); }
-    table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
-    th, td { padding: 9px 10px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: middle; }
-    th { color: var(--muted); font-weight: 500; font-size: 11.5px; }
-    .pill { display: inline-block; padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 600; }
-    .pill.ok { background: rgba(34,197,94,.16); color: #4ade80; }
-    .pill.warn { background: rgba(245,158,11,.18); color: #fbbf24; }
-    .pill.bad { background: rgba(239,68,68,.18); color: #f87171; }
-    .pill.info { background: rgba(99,102,241,.2); color: #a5b4fc; }
-    input, select, textarea { background: var(--surface2); border: 1px solid var(--border); color: var(--text); border-radius: 7px; padding: 7px 9px; font-size: 12.5px; }
-    textarea { width: 100%; font-family: ui-monospace, Consolas, monospace; }
-    label { font-size: 12px; color: var(--muted); display: inline-flex; align-items: center; gap: 6px; }
-    .row { display: flex; gap: 9px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
-    .section { display: none; }
+
+    .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px; }
+    .card {
+      background: var(--surface);
+      backdrop-filter: blur(14px);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 18px 20px;
+      margin-bottom: 16px;
+      box-shadow: var(--shadow);
+      transition: border-color .18s;
+    }
+    .card:hover { border-color: rgba(148, 163, 184, 0.22); }
+
+    /* Tables */
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 12.8px; }
+    th, td { padding: 10px 11px; border-bottom: 1px solid var(--border); text-align: left; vertical-align: middle; }
+    th { color: var(--muted); font-weight: 600; font-size: 11.5px; letter-spacing: 0.2px; white-space: nowrap; }
+    tbody tr { transition: background .12s; }
+    tbody tr:hover { background: rgba(56, 189, 248, 0.045); }
+    tbody tr:last-child td { border-bottom: none; }
+
+    /* Badges & Inputs */
+    .pill { display: inline-flex; align-items: center; gap: 4px; padding: 2.5px 9px; border-radius: 999px; font-size: 11px; font-weight: 600; white-space: nowrap; }
+    .pill.ok { background: rgba(16, 185, 129, 0.16); color: #34d399; }
+    .pill.warn { background: rgba(245, 158, 11, 0.16); color: #fbbf24; }
+    .pill.bad { background: rgba(239, 68, 68, 0.16); color: #f87171; }
+    .pill.info { background: rgba(56, 189, 248, 0.15); color: #38bdf8; }
+    [data-theme="light"] .pill.ok { color: #059669; }
+    [data-theme="light"] .pill.warn { color: #d97706; }
+    [data-theme="light"] .pill.bad { color: #dc2626; }
+    [data-theme="light"] .pill.info { color: #0284c7; }
+
+    input, select, textarea {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      color: var(--text);
+      border-radius: 8px;
+      padding: 8px 11px;
+      font-size: 12.5px;
+      outline: none;
+      transition: border-color .15s, box-shadow .15s;
+    }
+    input:focus, select:focus, textarea:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.14);
+    }
+    textarea { width: 100%; font-family: ui-monospace, "Cascadia Code", Consolas, monospace; font-size: 11.5px; }
+    label { font-size: 12px; color: var(--text-2); display: inline-flex; align-items: center; gap: 6px; }
+    .row { display: flex; gap: 9px; align-items: center; flex-wrap: wrap; margin-bottom: 11px; }
+    .row:last-child { margin-bottom: 0; }
+    .section { display: none; animation: fadeIn .2s ease; }
     .section.active { display: block; }
-    .chart-box { height: 175px; width: 100%; margin-top: 8px; }
-    .toast { position: fixed; bottom: 20px; right: 20px; background: var(--surface2); border: 1px solid var(--accent); padding: 10px 16px; border-radius: 10px; font-size: 13px; display: none; z-index: 999; max-width: 460px; }
-    .out-box { background: #090b10; border: 1px solid var(--border); border-radius: 8px; padding: 10px; font-family: ui-monospace, Consolas, monospace; font-size: 11.5px; color: #cbd5e1; white-space: pre-wrap; max-height: 220px; overflow-y: auto; margin-top: 8px; }
-    .code { font-family: ui-monospace, Consolas, monospace; background: #0a0c12; padding: 2px 6px; border-radius: 4px; font-size: 11.5px; }
-    @media (max-width: 960px) { .grid2 { grid-template-columns: 1fr; } aside { width: 190px; } }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+
+    .chart-box { height: 200px; width: 100%; margin-top: 8px; }
+    .out-box {
+      background: var(--code-bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+      font-size: 11.5px;
+      color: var(--text-2);
+      white-space: pre-wrap;
+      max-height: 230px;
+      overflow-y: auto;
+      margin-top: 10px;
+      line-height: 1.55;
+    }
+    .code {
+      font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
+      background: var(--code-bg);
+      border: 1px solid var(--border);
+      padding: 2px 7px;
+      border-radius: 5px;
+      font-size: 11.5px;
+      color: var(--accent);
+    }
+    .deps-strip {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+    .dep-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      padding: 6px 12px;
+      border-radius: 10px;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      font-size: 12px;
+    }
+    .toast {
+      position: fixed;
+      bottom: 24px;
+      right: 24px;
+      background: var(--surface-solid);
+      border: 1px solid var(--accent);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+      padding: 11px 18px;
+      border-radius: 12px;
+      font-size: 13px;
+      font-weight: 500;
+      display: none;
+      z-index: 999;
+      max-width: 460px;
+    }
+    .empty { color: var(--muted); text-align: center; padding: 24px 12px !important; font-size: 12.5px; }
+    @media (max-width: 1120px) { .kpi-grid { grid-template-columns: repeat(2, 1fr); } .grid2 { grid-template-columns: 1fr; } }
+    @media (max-width: 780px) { aside { width: 196px; } main { padding: 18px; } }
   </style>
 </head>
 <body>
   <aside>
-    <div class="brand"><span class="brand-dot"></span><span>抖包AI · Rust 全功能版</span></div>
-    <button class="nav-btn active" data-tab="overview">数据总览</button>
-    <button class="nav-btn" data-tab="products">选品库 &amp; 导入</button>
-    <button class="nav-btn" data-tab="qianchuan">千川规则 &amp; 告警</button>
-    <button class="nav-btn" data-tab="accounts">账户 &amp; 开放平台</button>
-    <button class="nav-btn" data-tab="studio">媒体工坊 (DoubaoEXE)</button>
-    <button class="nav-btn" data-tab="publish">抖音发布 &amp; 守护</button>
-    <button class="nav-btn" data-tab="roi">ROI &amp; 计划命名</button>
-    <button class="nav-btn" data-tab="blacklist">黑名单 &amp; 合规词</button>
-    <button class="nav-btn" data-tab="messages">消息 &amp; 扩展 <span class="badge" id="unread-badge">0</span></button>
-    <div style="margin-top:auto; font-size:11px; color:var(--muted); padding:10px; line-height:1.5;">
-      cli-anything-doubao v1.0<br/>
-      本地 SQLite · 零付费墙<br/>
-      扩展直连 :8765/api/v1
+    <div class="brand">
+      <div class="brand-logo" aria-hidden="true">
+        <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M2 8c2.5-2.5 5.5-2.5 8 0s5.5 2.5 8 0 3.5-2 4-2"/>
+          <path d="M2 14c2.5-2.5 5.5-2.5 8 0s5.5 2.5 8 0 3.5-2 4-2"/>
+          <path d="M2 20c2.5-2.5 5.5-2.5 8 0s5.5 2.5 8 0"/>
+        </svg>
+      </div>
+      <div>
+        <div class="brand-title">川流不息</div>
+        <div class="brand-en">CHUANLIU STUDIO</div>
+      </div>
+    </div>
+
+    <div class="nav-group">经营看板</div>
+    <button class="nav-btn active" data-tab="overview">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>
+      <span>数据总览</span>
+    </button>
+    <button class="nav-btn" data-tab="products">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 2L3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><line x1="3" y1="6" x2="21" y2="6"/><path d="M16 10a4 4 0 0 1-8 0"/></svg>
+      <span>选品中心</span>
+    </button>
+
+    <div class="nav-group">千川投流</div>
+    <button class="nav-btn" data-tab="qianchuan">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+      <span>千川自动化</span>
+    </button>
+    <button class="nav-btn" data-tab="accounts">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+      <span>账户与授权</span>
+    </button>
+    <button class="nav-btn" data-tab="roi">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="2" width="16" height="20" rx="2"/><line x1="8" y1="6" x2="16" y2="6"/><line x1="8" y1="11" x2="16" y2="11"/><line x1="8" y1="16" x2="12" y2="16"/></svg>
+      <span>ROI 计算器</span>
+    </button>
+
+    <div class="nav-group">创作与发布</div>
+    <button class="nav-btn" data-tab="studio">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="23 7 16 12 23 17 23 7"/><rect x="1" y="5" width="15" height="14" rx="2"/></svg>
+      <span>媒体工坊</span>
+    </button>
+    <button class="nav-btn" data-tab="publish">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+      <span>抖音发布</span>
+    </button>
+
+    <div class="nav-group">风控与系统</div>
+    <button class="nav-btn" data-tab="blacklist">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+      <span>黑名单风控</span>
+    </button>
+    <button class="nav-btn" data-tab="messages">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/><path d="M13.73 21a2 2 0 0 1-3.46 0"/></svg>
+      <span>消息与扩展</span>
+      <span class="nav-badge" id="unread-badge">0</span>
+    </button>
+
+    <div class="aside-foot">
+      <div><span class="status-dot"></span><strong>Rust 引擎在线</strong></div>
+      <div>本地 SQLite · 零云端依赖</div>
+      <div>API <span style="color:var(--accent)">127.0.0.1:8765</span></div>
     </div>
   </aside>
 
@@ -82,44 +450,48 @@
     <header>
       <div>
         <h1 id="page-title">数据总览</h1>
-        <div class="sub" id="page-sub">今日概览 · 30天趋势 · 爆品榜单 · 账户盈亏表 · 订单明细</div>
+        <div class="sub" id="page-sub">实时经营指标 · 30天趋势 · 爆品榜单 · 账户盈亏表 · 订单明细</div>
       </div>
       <div class="toolbar">
+        <button class="btn" onclick="toggleTheme()" id="theme-btn">切换浅色</button>
         <button class="btn" onclick="seedDemo()">填充演示数据</button>
-        <button class="btn primary" onclick="refreshAll()">全局刷新</button>
+        <button class="btn primary" onclick="refreshAll()">刷新数据</button>
       </div>
     </header>
 
     <!-- 1. Overview -->
     <section id="sec-overview" class="section active">
-      <div class="grid" id="kpi-grid"></div>
+      <div class="kpi-grid" id="kpi-grid"></div>
       <div class="card">
-        <div style="display:flex;justify-content:space-between;align-items:center;">
-          <h3>近 30 天佣金 / 消耗趋势</h3>
-          <span class="sub">紫线：净佣金 · 红虚线：千川消耗</span>
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
+          <h3 style="margin:0;">近 30 天佣金与消耗趋势</h3>
+          <div style="display:flex;gap:14px;font-size:12px;color:var(--muted);">
+            <span><i style="display:inline-block;width:10px;height:3px;background:#38bdf8;vertical-align:middle;margin-right:5px;"></i>预估净佣金</span>
+            <span><i style="display:inline-block;width:10px;height:3px;background:#fb7185;vertical-align:middle;margin-right:5px;"></i>千川消耗</span>
+          </div>
         </div>
-        <svg id="trend-svg" class="chart-box" viewBox="0 0 800 165"></svg>
+        <svg id="trend-svg" class="chart-box" viewBox="0 0 840 190"></svg>
       </div>
       <div class="grid2">
         <div class="card" style="margin-bottom:0;">
           <h3>爆品榜单</h3>
-          <table><thead><tr><th>商品</th><th>有效单</th><th>净佣金</th><th>消耗</th><th>利润</th></tr></thead><tbody id="ranking-body"></tbody></table>
+          <div class="table-wrap"><table><thead><tr><th>商品</th><th>有效单</th><th>净佣金</th><th>消耗</th><th>预估利润</th></tr></thead><tbody id="ranking-body"></tbody></table></div>
         </div>
         <div class="card" style="margin-bottom:0;">
           <h3>账户盈亏表</h3>
-          <table><thead><tr><th>账户</th><th>有效单</th><th>净佣金</th><th>消耗</th><th>利润</th><th>ROI</th></tr></thead><tbody id="pnl-body"></tbody></table>
+          <div class="table-wrap"><table><thead><tr><th>账户</th><th>有效单</th><th>净佣金</th><th>消耗</th><th>预估利润</th><th>ROI</th></tr></thead><tbody id="pnl-body"></tbody></table></div>
         </div>
       </div>
       <div class="card">
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px;">
           <h3 style="margin:0;">订单明细</h3>
           <div class="row" style="margin:0;">
-            <select id="ord-status" onchange="loadOrders()"><option value="">全部状态</option><option value="paid">已支付</option><option value="refund">退款</option></select>
-            <input id="ord-kw" placeholder="搜索商品名/订单号/达人" onkeyup="if(event.key==='Enter')loadOrders()" />
-            <button class="btn sm" onclick="loadOrders()">筛选</button>
+            <select id="ord-status" onchange="loadOrders()"><option value="">全部状态</option><option value="paid">已支付</option><option value="refund">已退款</option></select>
+            <input id="ord-kw" placeholder="搜索订单号 / 商品名 / 达人..." onkeyup="if(event.key==='Enter')loadOrders()" />
+            <button class="btn sm primary" onclick="loadOrders()">筛选</button>
           </div>
         </div>
-        <table><thead><tr><th>订单号</th><th>商品</th><th>达人</th><th>状态</th><th>成交额</th><th>净佣金</th><th>时间</th></tr></thead><tbody id="orders-body"></tbody></table>
+        <div class="table-wrap"><table><thead><tr><th>订单号</th><th>商品名称</th><th>带货达人</th><th>状态</th><th>成交额</th><th>净佣金</th><th>付款时间</th></tr></thead><tbody id="orders-body"></tbody></table></div>
       </div>
     </section>
 
@@ -127,83 +499,83 @@
     <section id="sec-products" class="section">
       <div class="grid2">
         <div class="card" style="margin-bottom:0;">
-          <h3>快速入库（商品池 + 我的选品）</h3>
+          <h3>快速添加商品</h3>
           <div class="row">
-            <input id="p-id" placeholder="抖音商品ID" style="width:170px;" />
-            <input id="p-name" placeholder="商品名称" style="flex:1;min-width:160px;" />
+            <input id="p-id" placeholder="抖音商品 ID" style="width:175px;" />
+            <input id="p-name" placeholder="商品标题" style="flex:1;min-width:160px;" />
           </div>
           <div class="row">
-            <input id="p-price" type="number" step="0.01" placeholder="价格" style="width:95px;" />
-            <input id="p-comm" type="number" step="0.1" placeholder="佣金率%" style="width:95px;" />
-            <select id="p-group" style="width:130px;"><option value="">默认分组</option></select>
+            <input id="p-price" type="number" step="0.01" placeholder="价格 (元)" style="width:105px;" />
+            <input id="p-comm" type="number" step="0.1" placeholder="佣金率 %" style="width:105px;" />
+            <select id="p-group" style="flex:1;"><option value="">默认分组</option></select>
             <button class="btn primary" onclick="quickAddProduct()">加入选品</button>
           </div>
         </div>
         <div class="card" style="margin-bottom:0;">
-          <h3>Excel / CSV 批量导入 &amp; 新建分组</h3>
+          <h3>Excel / CSV 批量导入与分组</h3>
           <div class="row">
-            <input id="imp-path" placeholder="本地 .xlsx / .csv 路径（含 商品ID, 千川账户名）" style="flex:1;" />
-            <button class="btn indigo" onclick="importProducts()">导入</button>
+            <input id="imp-path" placeholder="本地 .xlsx / .csv 绝对路径（含 商品ID, 千川账户名）" style="flex:1;" />
+            <button class="btn indigo" onclick="importProducts()">批量导入</button>
           </div>
           <div class="row">
-            <input id="grp-name" placeholder="新选品分组名称" style="width:180px;" />
-            <button class="btn" onclick="createGroup()">创建分组</button>
+            <input id="grp-name" placeholder="输入新分组名称..." style="flex:1;" />
+            <button class="btn" onclick="createGroup()">新建分组</button>
             <button class="btn ok" onclick="claimPush()">领取推送队列</button>
           </div>
         </div>
       </div>
       <div class="card">
         <h3>我的选品</h3>
-        <table><thead><tr><th>商品ID</th><th>商品名</th><th>价格</th><th>佣金</th><th>分组</th><th>素材</th><th>推送状态</th><th>操作</th></tr></thead><tbody id="mine-body"></tbody></table>
+        <div class="table-wrap"><table><thead><tr><th>商品ID</th><th>商品名</th><th>价格</th><th>佣金率</th><th>分组</th><th>素材数</th><th>队列状态</th><th>操作</th></tr></thead><tbody id="mine-body"></tbody></table></div>
       </div>
       <div class="card">
-        <h3>公共商品池（扩展采集自动入库）</h3>
-        <table><thead><tr><th>商品ID</th><th>商品名</th><th>类目</th><th>店铺</th><th>价格</th><th>佣金率</th><th>来源</th></tr></thead><tbody id="pool-body"></tbody></table>
+        <h3>公共商品池（浏览器扩展采集自动同步）</h3>
+        <div class="table-wrap"><table><thead><tr><th>商品ID</th><th>商品名</th><th>类目</th><th>店铺</th><th>价格</th><th>佣金率</th><th>来源</th></tr></thead><tbody id="pool-body"></tbody></table></div>
       </div>
     </section>
 
-    <!-- 3. Qianchuan Rules & Plans & Alerts -->
+    <!-- 3. Qianchuan Automation -->
     <section id="sec-qianchuan" class="section">
       <div class="card">
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
-          <h3 style="margin:0;">7 大千川自动化规则（支持独立编辑 JSON 参数）</h3>
+        <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;margin-bottom:12px;">
+          <h3 style="margin:0;">7 大自动化风控与放量规则</h3>
           <div class="toolbar">
-            <button class="btn" onclick="evalRules(true)">干跑评估 (Dry-Run)</button>
-            <button class="btn indigo" onclick="evalRules(false)">正式执行全部已启用规则</button>
+            <button class="btn" onclick="evalRules(true)">干跑预演 (Dry-Run)</button>
+            <button class="btn primary" onclick="evalRules(false)">立即执行已启用规则</button>
           </div>
         </div>
-        <table><thead><tr><th>类别</th><th>名称</th><th>启用</th><th>模式</th><th>参数配置 (可编辑)</th><th>操作</th></tr></thead><tbody id="rules-body"></tbody></table>
+        <div class="table-wrap"><table><thead><tr><th>规则标识</th><th>规则名称</th><th>开关</th><th>模式</th><th>策略参数 (JSON 可直接编辑)</th><th>操作</th></tr></thead><tbody id="rules-body"></tbody></table></div>
       </div>
       <div class="grid2">
         <div class="card" style="margin-bottom:0;">
-          <h3>自动化方案分组 (AutoPlanConfig)</h3>
+          <h3>自动化方案分组</h3>
           <div class="row">
             <input id="apg-name" placeholder="方案名称" style="width:130px;" />
-            <label>倍数 <input id="apg-mul" type="number" step="0.1" value="1.0" style="width:65px;" /></label>
-            <label>退货% <input id="apg-ret" type="number" value="15" style="width:60px;" /></label>
-            <label>目标素材 <input id="apg-mat" type="number" value="10" style="width:60px;" /></label>
+            <label>ROI倍数 <input id="apg-mul" type="number" step="0.1" value="1.0" style="width:66px;" /></label>
+            <label>退货% <input id="apg-ret" type="number" value="15" style="width:62px;" /></label>
+            <label>素材数 <input id="apg-mat" type="number" value="10" style="width:60px;" /></label>
             <button class="btn primary sm" onclick="addPlanGroup()">新建方案</button>
           </div>
-          <table><thead><tr><th>方案名</th><th>倍数/退货%</th><th>目标素材</th><th>操作</th></tr></thead><tbody id="apg-body"></tbody></table>
+          <div class="table-wrap"><table><thead><tr><th>方案名称</th><th>倍数 / 退货率</th><th>目标素材</th><th>操作</th></tr></thead><tbody id="apg-body"></tbody></table></div>
         </div>
         <div class="card" style="margin-bottom:0;">
-          <h3>告警规则 (AlertRules)</h3>
+          <h3>异常告警规则</h3>
           <div class="row">
-            <input id="al-name" placeholder="规则名" style="width:120px;" />
-            <select id="al-type"><option value="balance_low">余额不足</option><option value="roi_drop">ROI骤降</option><option value="zero_order">高消耗0单</option></select>
+            <input id="al-name" placeholder="告警名称" style="flex:1;min-width:110px;" />
+            <select id="al-type"><option value="balance_low">余额不足</option><option value="roi_drop">ROI 骤降</option><option value="zero_order">高消耗 0 单</option></select>
             <select id="al-lvl"><option value="warning">警告</option><option value="critical">严重</option><option value="info">提示</option></select>
             <button class="btn primary sm" onclick="addAlertRule()">新建告警</button>
           </div>
-          <table><thead><tr><th>规则</th><th>类型</th><th>级别</th><th>状态</th><th>操作</th></tr></thead><tbody id="al-body"></tbody></table>
+          <div class="table-wrap"><table><thead><tr><th>规则名</th><th>类型</th><th>级别</th><th>状态</th><th>操作</th></tr></thead><tbody id="al-body"></tbody></table></div>
         </div>
       </div>
       <div class="card">
-        <h3>投放计划列表 &amp; 一键重建</h3>
-        <table><thead><tr><th>计划ID</th><th>计划名</th><th>账户</th><th>状态</th><th>预算</th><th>消耗</th><th>实际ROI</th><th>操作</th></tr></thead><tbody id="plans-body"></tbody></table>
+        <h3>投放计划列表与一键重建</h3>
+        <div class="table-wrap"><table><thead><tr><th>计划ID</th><th>计划名称</th><th>所属账户</th><th>状态</th><th>日预算</th><th>今日消耗</th><th>实际ROI</th><th>操作</th></tr></thead><tbody id="plans-body"></tbody></table></div>
       </div>
       <div class="card">
         <h3>自动化执行日志</h3>
-        <table><thead><tr><th>时间</th><th>规则</th><th>计划</th><th>动作</th><th>原因</th><th>结果</th></tr></thead><tbody id="actions-body"></tbody></table>
+        <div class="table-wrap"><table><thead><tr><th>执行时间</th><th>规则</th><th>计划ID</th><th>动作</th><th>命中原因</th><th>结果</th></tr></thead><tbody id="actions-body"></tbody></table></div>
       </div>
     </section>
 
@@ -211,235 +583,248 @@
     <section id="sec-accounts" class="section">
       <div class="grid2">
         <div class="card" style="margin-bottom:0;">
-          <h3>巨量千川开放平台真实 OpenAPI 接入</h3>
+          <h3>巨量千川开放平台接入</h3>
           <div class="row">
-            <input id="qc-appid" placeholder="App ID" style="width:180px;" />
-            <input id="qc-secret" type="password" placeholder="App Secret（留空不改）" style="flex:1;" />
+            <input id="qc-appid" placeholder="OpenAPI App ID" style="width:185px;" />
+            <input id="qc-secret" type="password" placeholder="App Secret（留空不覆盖）" style="flex:1;" />
           </div>
           <div class="row">
-            <input id="qc-token" type="password" placeholder="Access-Token（完成OAuth后填入或留空）" style="flex:1;" />
-            <input id="qc-redir" placeholder="Redirect URI (默认本地8765)" style="width:220px;" />
+            <input id="qc-token" type="password" placeholder="Access-Token（授权后填入）" style="flex:1;" />
+            <input id="qc-redir" placeholder="回调 Redirect URI" style="width:210px;" />
           </div>
           <div class="row">
-            <button class="btn primary" onclick="saveQcApp()">保存开放平台凭据</button>
-            <button class="btn indigo" onclick="openQcAuth()">生成巨量引擎 OAuth 授权链接</button>
+            <button class="btn primary" onclick="saveQcApp()">保存凭据</button>
+            <button class="btn indigo" onclick="openQcAuth()">打开 OAuth 授权页</button>
             <button class="btn ok" onclick="syncBalance()">同步真实余额</button>
           </div>
-          <div id="qc-app-status" class="sub"></div>
+          <div id="qc-app-status" class="sub" style="margin-top:8px;"></div>
         </div>
         <div class="card" style="margin-bottom:0;">
-          <h3>新增 / 更新千川与抖音发布账户</h3>
+          <h3>添加 / 更新投流与发布账户</h3>
           <div class="row">
-            <input id="acc-id" placeholder="广告主ID" style="width:150px;" />
-            <input id="acc-name" placeholder="账户名称" style="width:140px;" />
-            <input id="acc-dy" placeholder="抖音号" style="width:120px;" />
+            <input id="acc-id" placeholder="广告主 ID" style="width:155px;" />
+            <input id="acc-name" placeholder="账户备注名" style="flex:1;" />
+            <input id="acc-dy" placeholder="绑定抖音号" style="width:130px;" />
           </div>
           <div class="row">
-            <label>余额 <input id="acc-bal" type="number" value="1000" style="width:90px;" /></label>
-            <label>预警 <input id="acc-thr" type="number" value="500" style="width:80px;" /></label>
-            <label>日发上限 <input id="acc-lim" type="number" value="10" style="width:65px;" /></label>
+            <label>余额 <input id="acc-bal" type="number" value="1000" style="width:88px;" /></label>
+            <label>预警 <input id="acc-thr" type="number" value="500" style="width:82px;" /></label>
+            <label>日发上限 <input id="acc-lim" type="number" value="10" style="width:68px;" /></label>
             <button class="btn primary" onclick="addAccount()">保存账户</button>
           </div>
         </div>
       </div>
       <div class="card">
-        <h3>账户列表</h3>
-        <table><thead><tr><th>广告主ID</th><th>名称</th><th>抖音号</th><th>余额</th><th>预警线</th><th>今日发布/上限</th><th>状态</th><th>操作</th></tr></thead><tbody id="acc-body"></tbody></table>
+        <h3>已配置账户列表</h3>
+        <div class="table-wrap"><table><thead><tr><th>广告主ID</th><th>账户名称</th><th>抖音号</th><th>当前余额</th><th>余额预警</th><th>今日发布/上限</th><th>状态</th><th>操作</th></tr></thead><tbody id="acc-body"></tbody></table></div>
       </div>
     </section>
 
-    <!-- 5. Local Media Studio (DoubaoEXE visual replacement) -->
+    <!-- 5. Media Studio -->
     <section id="sec-studio" class="section">
       <div class="card">
-        <h3>本地硬件与引擎探测（FFmpeg / NVENC / PP-OCRv4 ONNX / Browser）</h3>
-        <div id="deps-box" class="sub">探测中…</div>
+        <h3>本地创作引擎状态</h3>
+        <div id="deps-box" class="deps-strip"><span class="sub">正在探测硬件加速、OCR 模型与浏览器环境…</span></div>
       </div>
       <div class="grid2">
         <div class="card" style="margin-bottom:0;">
-          <h3>1) 商品图 ONNX 去文字 (PP-OCRv4-det)</h3>
-          <div class="row"><input id="tc-in" placeholder="单张图片或目录绝对路径" style="flex:1;" /></div>
+          <h3>商品图智能去文字 (PP-OCRv4)</h3>
+          <div class="row"><input id="tc-in" placeholder="单张商品图或文件夹路径" style="flex:1;" /></div>
           <div class="row">
-            <input id="tc-out" placeholder="输出目录（留空写同目录 _clean 副本）" style="flex:1;" />
-            <label><input id="tc-dry" type="checkbox" /> 仅检测(dry-run)</label>
-            <label><input id="tc-inp" type="checkbox" /> 覆盖原图</label>
-            <button class="btn primary" onclick="runTextclean()">执行去文字</button>
+            <input id="tc-out" placeholder="输出目录（留空则生成 _clean 副本）" style="flex:1;" />
+          </div>
+          <div class="row">
+            <label><input id="tc-dry" type="checkbox" /> 仅检测框体 (Dry-Run)</label>
+            <label><input id="tc-inp" type="checkbox" /> 直接覆盖原图</label>
+            <button class="btn primary" style="margin-left:auto;" onclick="runTextclean()">开始去文字</button>
           </div>
           <div id="tc-res" class="out-box" style="display:none;"></div>
         </div>
         <div class="card" style="margin-bottom:0;">
-          <h3>2) 千川素材合规检测 (FFmpeg/ffprobe)</h3>
+          <h3>千川视频素材合规探测</h3>
+          <div class="sub" style="margin-bottom:10px;">自动校验 9:16/16:9 比例、分辨率（短边≥720 / 长边≤2560）、时长（4.2–299.5s）、体积（≤450MB）与码率（≥700kbps）</div>
           <div class="row">
-            <input id="pr-file" placeholder="本地 MP4 视频路径" style="flex:1;" />
-            <button class="btn indigo" onclick="runProbe()">探测合规性</button>
+            <input id="pr-file" placeholder="本地 MP4 视频文件绝对路径" style="flex:1;" />
+            <button class="btn indigo" onclick="runProbe()">立即检测</button>
           </div>
           <div id="pr-res" class="out-box" style="display:none;"></div>
         </div>
       </div>
       <div class="grid2">
         <div class="card" style="margin-bottom:0;">
-          <h3>3) 经典图转视频 P2V (9拼贴版式 / 开场视频 / 贴纸 / BGM)</h3>
+          <h3>经典图转视频 (9 套拼贴版式 · 运镜 · 混音)</h3>
           <div class="row">
-            <input id="p2v-in" placeholder="商品图目录路径" style="flex:1;" />
-            <input id="p2v-out" placeholder="输出 MP4 路径（可留空自动生成）" style="flex:1;" />
+            <input id="p2v-in" placeholder="商品图片文件夹路径" style="flex:1;" />
+            <input id="p2v-out" placeholder="输出 MP4 路径（留空自动命名）" style="flex:1;" />
           </div>
           <div class="row">
-            <input id="p2v-title" placeholder="可选标题文字" style="width:150px;" />
-            <input id="p2v-bgm" placeholder="可选 BGM 路径" style="flex:1;" />
+            <input id="p2v-title" placeholder="顶部标题文案（可选）" style="width:165px;" />
+            <input id="p2v-bgm" placeholder="背景音乐 MP3 路径（可选）" style="flex:1;" />
           </div>
           <div class="row">
-            <input id="p2v-open" placeholder="可选开场视频(≤3s)" style="flex:1;" />
-            <input id="p2v-stick" placeholder="可选 PNG 贴纸" style="flex:1;" />
+            <input id="p2v-open" placeholder="视频开场段 ≤3s（可选）" style="flex:1;" />
+            <input id="p2v-stick" placeholder="PNG 贴纸角标路径（可选）" style="flex:1;" />
           </div>
           <div class="row">
-            <label><input id="p2v-col" type="checkbox" /> 拼贴模式</label>
-            <select id="p2v-tpl"><option value="">随机版式(t2-t9)</option><option value="1">t1 单图</option><option value="2">t2 左右两栏</option><option value="3">t3 上下两行</option><option value="4">t4 上1下2</option><option value="5">t5 上2下1</option><option value="6">t6 左竖右2(L型)</option><option value="7">t7 左2右竖</option><option value="8">t8 2x2错落四宫格</option><option value="9">t9 上1下3</option></select>
-            <button class="btn primary" onclick="runP2v()">开始 P2V 渲染</button>
+            <label><input id="p2v-col" type="checkbox" /> 启用拼贴组版</label>
+            <select id="p2v-tpl">
+              <option value="">自动随机版式 (t2–t9)</option>
+              <option value="1">t1 单图精排</option><option value="2">t2 左右双栏</option>
+              <option value="3">t3 上下双行</option><option value="4">t4 上1下2</option>
+              <option value="5">t5 上2下1</option><option value="6">t6 左竖右2 (L型)</option>
+              <option value="7">t7 左2右竖</option><option value="8">t8 2x2 错落四宫格</option>
+              <option value="9">t9 上1下3</option>
+            </select>
+            <button class="btn primary" style="margin-left:auto;" onclick="runP2v()">渲染图转视频</button>
           </div>
           <div id="p2v-res" class="out-box" style="display:none;"></div>
         </div>
         <div class="card" style="margin-bottom:0;">
-          <h3>4) 满屏多宫格拼图视频 (8 种独立运镜布局)</h3>
+          <h3>满屏多宫格拼图视频 (8 种独立运镜)</h3>
           <div class="row">
-            <input id="mos-in" placeholder="商品图目录路径（至少2张图）" style="flex:1;" />
-            <input id="mos-out" placeholder="输出 MP4 路径（可留空）" style="flex:1;" />
+            <input id="mos-in" placeholder="商品图片文件夹路径（至少 2 张图）" style="flex:1;" />
+            <input id="mos-out" placeholder="输出 MP4 路径（留空自动命名）" style="flex:1;" />
           </div>
           <div class="row">
             <select id="mos-lay">
-              <option value="auto">auto 自动</option><option value="two_rows">two_rows 上下两格</option>
-              <option value="two_cols">two_cols 左右两格</option><option value="three_rows">three_rows 三行</option>
+              <option value="auto">auto 智能布局</option><option value="two_rows">two_rows 上下两格</option>
+              <option value="two_cols">two_cols 左右两格</option><option value="three_rows">three_rows 三行平铺</option>
               <option value="big_top_two">big_top_two 上1下2</option><option value="big_top_three">big_top_three 上1下3</option>
               <option value="top_two_bottom_one">top_two_bottom_one 上2下1</option><option value="left_full_right_two">left_full_right_two 左全右2</option>
               <option value="two_by_two">two_by_two 四宫格</option>
             </select>
-            <input id="mos-title" placeholder="主标题" style="width:140px;" />
-            <input id="mos-sell" placeholder="底部卖点" style="flex:1;" />
-            <button class="btn primary" onclick="runMosaic()">渲染拼图视频</button>
+            <input id="mos-title" placeholder="主标题（可选）" style="width:150px;" />
+            <input id="mos-sell" placeholder="底部卖点（可选）" style="flex:1;" />
+          </div>
+          <div class="row">
+            <button class="btn primary" style="margin-left:auto;" onclick="runMosaic()">渲染拼图视频</button>
           </div>
           <div id="mos-res" class="out-box" style="display:none;"></div>
         </div>
       </div>
       <div class="card">
-        <h3>素材资产库（模特 / 场景 / 音乐 / 模板 / 贴纸 / 风景背景）</h3>
+        <h3>创作资产库（音乐 · 风景背景 · 贴纸 · 模特 · 场景 · 模板）</h3>
         <div class="row">
           <select id="lib-kind"><option value="music">音乐</option><option value="scenery">风景背景</option><option value="sticker">贴纸</option><option value="model">模特</option><option value="scene">场景</option><option value="template">模板</option></select>
-          <input id="lib-name" placeholder="素材名称" style="width:160px;" />
-          <input id="lib-path" placeholder="本地文件或URL路径" style="flex:1;" />
-          <button class="btn primary sm" onclick="addLibAsset()">入库</button>
+          <input id="lib-name" placeholder="素材名称" style="width:170px;" />
+          <input id="lib-path" placeholder="本地文件或资源路径" style="flex:1;" />
+          <button class="btn primary sm" onclick="addLibAsset()">添加到资产库</button>
         </div>
-        <table><thead><tr><th>类型</th><th>名称</th><th>路径</th><th>入库时间</th><th>操作</th></tr></thead><tbody id="lib-body"></tbody></table>
+        <div class="table-wrap"><table><thead><tr><th>分类</th><th>素材名称</th><th>文件路径</th><th>入库时间</th><th>操作</th></tr></thead><tbody id="lib-body"></tbody></table></div>
       </div>
     </section>
 
-    <!-- 6. Douyin Publish Center & Background Daemon -->
+    <!-- 6. Douyin Publish -->
     <section id="sec-publish" class="section">
       <div class="grid2">
         <div class="card" style="margin-bottom:0;">
-          <h3>抖音创作者平台扫码登录 &amp; 单条发布 (CDP)</h3>
+          <h3>抖音创作者平台扫码登录与单条发布</h3>
           <div class="row">
-            <label>CDP 端口 <input id="pub-port" type="number" value="9222" style="width:80px;" /></label>
-            <input id="pub-prof" value="default" placeholder="Profile名" style="width:100px;" />
-            <button class="btn indigo" onclick="pubLogin()">打开扫码浏览器</button>
+            <label>CDP 端口 <input id="pub-port" type="number" value="9222" style="width:82px;" /></label>
+            <input id="pub-prof" value="default" placeholder="配置 Profile" style="width:110px;" />
+            <button class="btn indigo" onclick="pubLogin()">唤起扫码浏览器</button>
             <button class="btn" onclick="pubLoginStatus()">检测登录态</button>
           </div>
           <div class="row">
-            <input id="pub-vid" placeholder="待发布本地 MP4 路径" style="flex:1;" />
-            <input id="pub-acc" value="主力账户A" placeholder="发布账户名" style="width:120px;" />
+            <input id="pub-vid" placeholder="本地待发布 MP4 路径" style="flex:1;" />
+            <input id="pub-acc" value="主力账户A" placeholder="发布账户名" style="width:130px;" />
           </div>
           <div class="row">
-            <input id="pub-title" placeholder="作品标题" style="flex:1;" />
-            <input id="pub-tags" placeholder="话题(逗号分隔,最多5个)" style="width:190px;" />
+            <input id="pub-title" placeholder="作品标题文案" style="flex:1;" />
+            <input id="pub-tags" placeholder="话题标签（逗号分隔，最多5个）" style="width:210px;" />
           </div>
           <div class="row">
-            <input id="pub-pid" placeholder="挂车商品ID(可选)" style="width:160px;" />
-            <input id="pub-cover" placeholder="竖封面图路径(可选)" style="flex:1;" />
+            <input id="pub-pid" placeholder="挂车商品 ID（可选）" style="width:170px;" />
+            <input id="pub-cover" placeholder="竖版封面图路径（可选）" style="flex:1;" />
           </div>
           <div class="row">
             <label><input id="pub-auto" type="checkbox" /> 自动点击发布并校验 aweme_id</label>
-            <label><input id="pub-dry" type="checkbox" checked /> 干跑校验(Dry-Run)</label>
-            <button class="btn primary" onclick="pubUpload()">执行发布</button>
+            <label><input id="pub-dry" type="checkbox" checked /> 干跑预检 (Dry-Run)</label>
+            <button class="btn primary" style="margin-left:auto;" onclick="pubUpload()">执行发布</button>
           </div>
           <div id="pub-res" class="out-box" style="display:none;"></div>
         </div>
         <div class="card" style="margin-bottom:0;">
-          <h3>后台轮询 / 定时发布守护进程 (PublishDaemon)</h3>
+          <h3>后台轮询与定时发布守护</h3>
           <div class="row">
-            <label><input id="dm-en" type="checkbox" /> 启用后台守护</label>
-            <select id="dm-mode"><option value="round_robin">有品轮询 (round_robin)</option><option value="scheduled">定时发布 (scheduled)</option></select>
-            <label>周期(秒) <input id="dm-sec" type="number" value="30" style="width:70px;" /></label>
+            <label><input id="dm-en" type="checkbox" /> 开启后台自动守护</label>
+            <select id="dm-mode"><option value="round_robin">有品轮询模式</option><option value="scheduled">定时发布模式</option></select>
+            <label>检查间隔(秒) <input id="dm-sec" type="number" value="30" style="width:72px;" /></label>
           </div>
           <div class="row">
-            <input id="dm-dir" placeholder="成片扫描目录" style="flex:1;" />
-            <input id="dm-times" value="09:30,14:00,19:30" placeholder="定时时间 HH:MM" style="width:170px;" />
+            <input id="dm-dir" placeholder="成片自动扫描目录" style="flex:1;" />
+            <input id="dm-times" value="09:30,14:00,19:30" placeholder="定时时间 HH:MM" style="width:175px;" />
           </div>
           <div class="row">
-            <label><input id="dm-auto" type="checkbox" /> 自动点发布</label>
+            <label><input id="dm-auto" type="checkbox" /> 自动点击发布</label>
             <label><input id="dm-dry" type="checkbox" checked /> 干跑模式</label>
-            <button class="btn primary" onclick="saveDaemon()">保存守护配置</button>
-            <button class="btn ok" onclick="tickDaemon()">立即调度一次</button>
+            <button class="btn primary" onclick="saveDaemon()">保存守护设置</button>
+            <button class="btn ok" onclick="tickDaemon()">立即触发一次</button>
           </div>
           <div id="dm-status" class="out-box"></div>
         </div>
       </div>
       <div class="card">
-        <h3>账号今日配额 &amp; 发布记录</h3>
-        <div id="quota-bar" class="row" style="margin-bottom:10px;"></div>
-        <table><thead><tr><th>时间</th><th>账户</th><th>商品ID</th><th>标题</th><th>aweme_id</th><th>状态</th><th>视频路径</th></tr></thead><tbody id="pub-body"></tbody></table>
+        <h3>账户今日发布配额与历史记录</h3>
+        <div id="quota-bar" class="row" style="margin-bottom:12px;"></div>
+        <div class="table-wrap"><table><thead><tr><th>发布时间</th><th>发布账户</th><th>商品ID</th><th>作品标题</th><th>aweme_id</th><th>状态</th><th>视频文件</th></tr></thead><tbody id="pub-body"></tbody></table></div>
       </div>
     </section>
 
     <!-- 7. ROI Calculator -->
     <section id="sec-roi" class="section">
       <div class="card">
-        <h3>千川保本 ROI 计算器 &amp; 官方计划命名</h3>
+        <h3>千川保本 ROI 计算器与标准计划命名</h3>
+        <div class="sub" style="margin-bottom:14px;">计算公式：保本 ROI = 1 / (佣金率 × (1 - 10% 平台技术费) × (1 - 退货率)) × 设定倍数</div>
         <div class="row">
-          <label>佣金率(%) <input id="roi-comm" type="number" value="25" step="0.5" style="width:90px;" /></label>
-          <label>退货率(%) <input id="roi-ret" type="number" value="15" step="1" style="width:90px;" /></label>
-          <label>倍数 <input id="roi-mul" type="number" value="1.0" step="0.1" style="width:80px;" /></label>
-          <label>客单价 <input id="roi-price" type="number" value="129" step="1" style="width:90px;" /></label>
-          <label>商品ID <input id="roi-pid" value="3701001001001" style="width:160px;" /></label>
-          <button class="btn primary" onclick="calcRoi()">计算 ROI</button>
+          <label>佣金率(%) <input id="roi-comm" type="number" value="25" step="0.5" style="width:92px;" /></label>
+          <label>预估退货率(%) <input id="roi-ret" type="number" value="15" step="1" style="width:92px;" /></label>
+          <label>目标倍数 <input id="roi-mul" type="number" value="1.0" step="0.1" style="width:82px;" /></label>
+          <label>客单价(元) <input id="roi-price" type="number" value="129" step="1" style="width:92px;" /></label>
+          <label>商品ID <input id="roi-pid" value="3701001001001" style="width:165px;" /></label>
+          <button class="btn primary" onclick="calcRoi()">立即计算</button>
         </div>
         <div class="row">
-          <input id="roi-tpl" value="{日期10.24}(佣{佣金率}%--保本{结算保本ROI})-{商品ID}" style="width:540px;" />
+          <input id="roi-tpl" value="{日期10.24}(佣{佣金率}%--保本{结算保本ROI})-{商品ID}" style="flex:1;max-width:580px;" />
         </div>
-        <div id="roi-out" class="card" style="background:var(--surface2);margin:10px 0 0;">点击“计算 ROI”查看结果</div>
+        <div id="roi-out" class="out-box" style="font-size:13px;">点击「立即计算」生成保本 ROI 与标准计划名称</div>
       </div>
     </section>
 
     <!-- 8. Blacklist -->
     <section id="sec-blacklist" class="section">
       <div class="card">
-        <h3>实时合规词检测引擎</h3>
+        <h3>文案违规词实时扫描引擎</h3>
         <div class="row">
-          <input id="scan-input" placeholder="输入商品标题或视频口播文案测试违规词..." style="flex:1;min-width:280px;" />
-          <button class="btn primary" onclick="scanWords()">检测违规词</button>
+          <input id="scan-input" placeholder="粘贴商品标题、详情卖点或短视频口播稿，即时检测绝对化用语 / 医疗承诺 / 虚假宣传..." style="flex:1;min-width:280px;" />
+          <button class="btn primary" onclick="scanWords()">立即扫描</button>
         </div>
-        <div id="scan-result" style="font-size:13px;color:var(--muted);"></div>
+        <div id="scan-result" style="font-size:13px;color:var(--muted);margin-top:6px;"></div>
       </div>
       <div class="grid2">
         <div class="card" style="margin-bottom:0;">
           <h3>违规词库</h3>
           <div class="row">
-            <input id="bw-word" placeholder="新增违规词" style="width:140px;" />
+            <input id="bw-word" placeholder="新增违规词" style="flex:1;" />
             <select id="bw-cat"><option>绝对化用语</option><option>医疗承诺</option><option>虚假宣传</option><option>价格欺诈</option><option>其他</option></select>
-            <button class="btn sm" onclick="addWord()">新增</button>
+            <button class="btn primary sm" onclick="addWord()">添加</button>
           </div>
-          <table><thead><tr><th>词汇</th><th>类别</th><th>级别</th><th>操作</th></tr></thead><tbody id="words-body"></tbody></table>
+          <div class="table-wrap"><table><thead><tr><th>敏感词</th><th>分类</th><th>风险级别</th><th>操作</th></tr></thead><tbody id="words-body"></tbody></table></div>
         </div>
         <div class="card" style="margin-bottom:0;">
-          <h3>高危达人 &amp; 违规商品</h3>
+          <h3>高危达人与违规商品黑名单</h3>
           <div class="row">
-            <input id="bi-name" placeholder="达人昵称" style="width:120px;" />
-            <input id="bi-reason" placeholder="原因" style="flex:1;" />
-            <button class="btn sm" onclick="addInfluencer()">加达人</button>
+            <input id="bi-name" placeholder="达人昵称（支持子串模糊匹配）" style="width:185px;" />
+            <input id="bi-reason" placeholder="拉黑原因" style="flex:1;" />
+            <button class="btn primary sm" onclick="addInfluencer()">拉黑达人</button>
           </div>
-          <table><thead><tr><th>昵称</th><th>级别</th><th>原因</th><th>操作</th></tr></thead><tbody id="inf-body"></tbody></table>
-          <div class="row" style="margin-top:12px;">
-            <input id="bp-id" placeholder="违规商品ID" style="width:140px;" />
-            <input id="bp-reason" placeholder="原因" style="flex:1;" />
-            <button class="btn sm" onclick="addBlProduct()">加商品</button>
+          <div class="table-wrap"><table><thead><tr><th>达人昵称</th><th>风险</th><th>原因</th><th>操作</th></tr></thead><tbody id="inf-body"></tbody></table></div>
+          <div class="row" style="margin-top:14px;">
+            <input id="bp-id" placeholder="违规商品 ID" style="width:165px;" />
+            <input id="bp-reason" placeholder="违规原因" style="flex:1;" />
+            <button class="btn primary sm" onclick="addBlProduct()">拉黑商品</button>
           </div>
-          <table><thead><tr><th>商品ID</th><th>级别</th><th>原因</th><th>操作</th></tr></thead><tbody id="bp-body"></tbody></table>
+          <div class="table-wrap"><table><thead><tr><th>商品 ID</th><th>风险</th><th>原因</th><th>操作</th></tr></thead><tbody id="bp-body"></tbody></table></div>
         </div>
       </div>
     </section>
@@ -447,19 +832,19 @@
     <!-- 9. Messages & Extension -->
     <section id="sec-messages" class="section">
       <div class="card">
-        <h3>本地 Chrome 扩展安装指引（全量 14 脚本已改绑本地 Rust 后端）</h3>
-        <div class="sub" style="line-height:1.9;">
-          1. 打开 <span class="code">chrome://extensions/</span> 开启右上角「开发者模式」<br/>
-          2. 点击「加载已解压的扩展程序」，选择本仓库的 <span class="code">extension/</span> 目录<br/>
-          3. 插件已默认指向 <span class="code">http://127.0.0.1:8765/api/v1</span> 且本地免登录自动鉴权，支持百应/罗盘(含配额绕过)/抖音/考古加/千川 ROI 全套注入
+        <h3>「川流不息」Chrome 选品扩展安装步骤</h3>
+        <div class="sub" style="line-height:2;color:var(--text-2);">
+          1. 在 Chrome / Edge / Ego 浏览器打开 <span class="code">chrome://extensions/</span> 并开启右上角 <strong>开发者模式</strong><br/>
+          2. 点击「加载已解压的扩展程序」，选择本项目下的 <span class="code">extension/</span> 文件夹<br/>
+          3. 扩展已默认绑定 <span class="code">http://127.0.0.1:8765/api/v1</span>，无需云端注册即可在巨量百应、罗盘、抖音、考古加、千川创建页自动采集商品与视频并实时同步至本工作台
         </div>
       </div>
       <div class="card">
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
-          <h3 style="margin:0;">消息通知</h3>
-          <button class="btn sm" onclick="markAllRead()">全部已读</button>
+          <h3 style="margin:0;">系统与风控消息</h3>
+          <button class="btn sm" onclick="markAllRead()">全部标为已读</button>
         </div>
-        <table><thead><tr><th>分组</th><th>级别</th><th>标题</th><th>内容</th><th>状态</th><th>时间</th></tr></thead><tbody id="msg-body"></tbody></table>
+        <div class="table-wrap"><table><thead><tr><th>分组</th><th>级别</th><th>标题</th><th>详情</th><th>状态</th><th>时间</th></tr></thead><tbody id="msg-body"></tbody></table></div>
       </div>
     </section>
   </main>
@@ -468,23 +853,35 @@
   <script>
     const $ = id => document.getElementById(id);
     const fmt = n => '¥' + Number(n || 0).toFixed(2);
-    function toast(msg) { const t = $('toast'); t.textContent = msg; t.style.display = 'block'; setTimeout(() => t.style.display = 'none', 3200); }
+    function toast(msg) { const t = $('toast'); t.textContent = msg; t.style.display = 'block'; clearTimeout(window.__tTimer); window.__tTimer = setTimeout(() => t.style.display = 'none', 3200); }
     async function api(path, opts = {}) {
       const res = await fetch('/api/v1' + path, { headers: { 'Content-Type': 'application/json' }, ...opts });
       const j = await res.json();
       if (j.code !== 0) throw new Error(j.msg || 'API Error');
       return j.data;
     }
+    function toggleTheme() {
+      const root = document.documentElement;
+      const next = root.getAttribute('data-theme') === 'light' ? 'dark' : 'light';
+      root.setAttribute('data-theme', next);
+      $('theme-btn').textContent = next === 'light' ? '切换深色' : '切换浅色';
+      localStorage.setItem('chuanliu.theme', next);
+    }
+    (function initTheme() {
+      const saved = localStorage.getItem('chuanliu.theme');
+      if (saved) { document.documentElement.setAttribute('data-theme', saved); $('theme-btn').textContent = saved === 'light' ? '切换深色' : '切换浅色'; }
+    })();
+
     const titles = {
-      overview: ['数据总览', '今日概览 · 30天趋势 · 爆品榜单 · 账户盈亏表 · 订单明细'],
-      products: ['选品库 & 批量导入', '商品池、我的选品、分组管理、Excel/CSV 导入与推送队列'],
-      qianchuan: ['千川规则 & 告警管理', '7大自动化规则独立参数配置 · 方案分组 · 告警规则 · 计划重建'],
-      accounts: ['千川账户 & 开放平台授权', '巨量引擎真实 OpenAPI 接入、OAuth 授权与余额预警'],
-      studio: ['媒体工坊 (DoubaoEXE 可视化)', '纯Rust PP-OCRv4 去文字 · 9版式 P2V · 8布局拼图 · 合规探测 · 资产库'],
-      publish: ['抖音发布中心 & 守护进程', '扫码登录 · 挂车/选封面/校验aweme_id · 后台轮询与定时发布守护'],
-      roi: ['ROI 计算器 & 计划命名', '公式：保本 ROI = 1 / (佣金率 × 0.9 × (1 - 退货率)) × 倍数'],
-      blacklist: ['黑名单 & 合规词引擎', '违规商品、高危达人子串匹配与实时合规词检测'],
-      messages: ['消息通知 & 扩展安装', '余额预警、规则命中通知与全量14脚本扩展加载说明']
+      overview: ['数据总览', '实时经营指标 · 30天趋势 · 爆品榜单 · 账户盈亏表 · 订单明细'],
+      products: ['选品中心', '商品池实时同步 · 我的选品 · 分组管理 · Excel/CSV 导入 · 推送队列'],
+      qianchuan: ['千川自动化', '7 大风控与放量规则 · 方案分组 · 异常告警 · 爆品计划一键重建'],
+      accounts: ['账户与授权', '巨量千川开放平台真实 OpenAPI 接入 · 账户余额预警与启停'],
+      studio: ['媒体工坊', '纯 Rust PP-OCRv4 去文字 · 9 版式图转视频 · 8 布局多宫格拼图 · 素材合规探测 · 资产库'],
+      publish: ['抖音发布', '创作者平台扫码登录 · 挂车/选封面/自动校验 aweme_id · 后台轮询与定时守护'],
+      roi: ['ROI 计算器', '千川保本 ROI 快速测算与标准计划名称模板生成'],
+      blacklist: ['黑名单风控', '实时敏感词检测引擎 · 违规商品 · 高危达人子串拦截'],
+      messages: ['消息与扩展', '系统通知中心与本地浏览器选品扩展一键加载指南']
     };
     document.querySelectorAll('.nav-btn').forEach(btn => {
       btn.onclick = () => {
@@ -500,16 +897,35 @@
 
     function drawTrend(trend) {
       const svg = $('trend-svg');
-      if (!trend || !trend.length) { svg.innerHTML = '<text x="20" y="85" fill="#8b95ad" font-size="13">暂无趋势数据，可点击右上角“填充演示数据”体验完整看板</text>'; return; }
+      if (!trend || !trend.length) {
+        svg.innerHTML = '<text x="24" y="96" fill="#8292aa" font-size="13">暂无趋势数据 — 点击右上角「填充演示数据」即可预览完整动态看板</text>';
+        return;
+      }
       const maxVal = Math.max(10, ...trend.flatMap(t => [t.net_commission, t.spend]));
-      const W = 760, H = 125, padX = 20, padY = 15;
+      const W = 790, H = 135, padX = 24, padY = 20;
       const step = trend.length > 1 ? W / (trend.length - 1) : 0;
-      const pts = key => trend.map((t, i) => `${padX + i * step},${padY + H - (t[key] / maxVal) * H}`).join(' ');
+      const coords = key => trend.map((t, i) => [padX + i * step, padY + H - (t[key] / maxVal) * H]);
+      const commPts = coords('net_commission');
+      const spendPts = coords('spend');
+      const poly = pts => pts.map(p => p.join(',')).join(' ');
+      const area = `${padX},${padY + H} ${poly(commPts)} ${commPts[commPts.length - 1][0]},${padY + H}`;
       svg.innerHTML = `
-        <line x1="20" y1="${padY+H}" x2="780" y2="${padY+H}" stroke="#283044" />
-        <polyline fill="none" stroke="#8b5cf6" stroke-width="2.5" points="${pts('net_commission')}" />
-        <polyline fill="none" stroke="#ef4444" stroke-width="2" stroke-dasharray="6,4" points="${pts('spend')}" />
-        ${trend.map((t, i) => `<circle cx="${padX + i * step}" cy="${padY + H - (t.net_commission / maxVal) * H}" r="3.5" fill="#8b5cf6"><title>${t.date} 净佣金:${fmt(t.net_commission)} 消耗:${fmt(t.spend)}</title></circle>`).join('')}
+        <defs>
+          <linearGradient id="areaGrad" x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.34"/>
+            <stop offset="100%" stop-color="#38bdf8" stop-opacity="0.0"/>
+          </linearGradient>
+        </defs>
+        ${[0, 0.25, 0.5, 0.75, 1].map(f => `<line x1="${padX}" y1="${padY + H * f}" x2="${padX + W}" y2="${padY + H * f}" stroke="rgba(148,163,184,0.12)" />`).join('')}
+        <polygon fill="url(#areaGrad)" points="${area}" />
+        <polyline fill="none" stroke="#38bdf8" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" points="${poly(commPts)}" />
+        <polyline fill="none" stroke="#fb7185" stroke-width="2" stroke-dasharray="6,4" stroke-linecap="round" points="${poly(spendPts)}" />
+        ${trend.map((t, i) => `
+          <circle cx="${commPts[i][0]}" cy="${commPts[i][1]}" r="4" fill="#38bdf8" stroke="#070a12" stroke-width="1.5">
+            <title>${t.date}\n预估净佣金: ${fmt(t.net_commission)}\n千川消耗: ${fmt(t.spend)}\n预估利润: ${fmt(t.profit)}</title>
+          </circle>
+          <text x="${commPts[i][0]}" y="${padY + H + 18}" fill="#8292aa" font-size="10" text-anchor="middle">${t.date.slice(5)}</text>
+        `).join('')}
       `;
     }
 
@@ -517,7 +933,7 @@
       const st = $('ord-status').value, kw = $('ord-kw').value.trim();
       const qs = new URLSearchParams(); if (st) qs.set('status', st); if (kw) qs.set('keyword', kw);
       const orders = await api('/orders/live?' + qs.toString());
-      $('orders-body').innerHTML = (orders.items || []).map(o => `<tr><td>${o.order_no}</td><td>${o.product_name}</td><td>${o.author_name}</td><td><span class="pill ${o.status==='refund'?'bad':'ok'}">${o.status}</span></td><td>${fmt(o.pay_amount)}</td><td>${fmt(o.net_commission)}</td><td>${o.paid_at.slice(0,16)}</td></tr>`).join('') || '<tr><td colspan="7" style="color:var(--muted)">暂无订单</td></tr>';
+      $('orders-body').innerHTML = (orders.items || []).map(o => `<tr><td><span class="code">${o.order_no}</span></td><td>${o.product_name}</td><td>${o.author_name}</td><td><span class="pill ${o.status==='refund'?'bad':'ok'}">${o.status==='refund'?'已退款':'已支付'}</span></td><td>${fmt(o.pay_amount)}</td><td style="font-weight:600;color:var(--ok)">${fmt(o.net_commission)}</td><td style="color:var(--muted)">${o.paid_at.slice(0,16)}</td></tr>`).join('') || '<tr><td colspan="7" class="empty">暂无订单记录</td></tr>';
     }
 
     async function refreshAll() {
@@ -534,48 +950,55 @@
         await loadOrders();
 
         $('unread-badge').textContent = ov.unread_notifications || 0;
-        $('kpi-grid').innerHTML = [
-          ['预估净佣金', fmt(ov.net_commission), ov.net_commission >= 0 ? 'pos' : ''],
-          ['千川消耗', fmt(ov.spend), ''],
-          ['预估利润', fmt(ov.profit), ov.profit >= 0 ? 'pos' : 'neg'],
-          ['有效销售额', fmt(ov.valid_sales), ''],
-          ['有效单数', `${ov.valid_orders} (退${ov.refund_orders})`, ''],
-          ['投产比 ROI', ov.roi.toFixed(2), ''],
-          ['单成本', ov.cost_per_order != null ? fmt(ov.cost_per_order) : '—', ''],
-          ['在投账户', ov.active_accounts, '']
-        ].map(([k, v, cls]) => `<div class="card" style="margin:0;"><div class="kpi-label">${k}</div><div class="kpi-val ${cls}">${v}</div></div>`).join('');
+        const kpis = [
+          ['预估净佣金', fmt(ov.net_commission), ov.net_commission >= 0 ? 'pos' : '', 'linear-gradient(90deg,#06b6d4,#38bdf8)'],
+          ['千川消耗', fmt(ov.spend), '', 'linear-gradient(90deg,#fb7185,#f43f5e)'],
+          ['预估净利润', fmt(ov.profit), ov.profit >= 0 ? 'pos' : 'neg', 'linear-gradient(90deg,#34d399,#10b981)'],
+          ['有效销售额', fmt(ov.valid_sales), '', 'linear-gradient(90deg,#818cf8,#6366f1)'],
+          ['有效单数', `${ov.valid_orders} <span style="font-size:12px;color:var(--muted);font-weight:500;">(退 ${ov.refund_orders})</span>`, '', 'linear-gradient(90deg,#38bdf8,#818cf8)'],
+          ['整体投产 ROI', ov.roi.toFixed(2), '', 'linear-gradient(90deg,#f59e0b,#fbbf24)'],
+          ['平均单成本', ov.cost_per_order != null ? fmt(ov.cost_per_order) : '—', '', 'linear-gradient(90deg,#c084fc,#a855f7)'],
+          ['在投账户数', ov.active_accounts, '', 'linear-gradient(90deg,#2dd4bf,#06b6d4)']
+        ];
+        $('kpi-grid').innerHTML = kpis.map(([k, v, cls, bar]) => `<div class="kpi-card" style="--bar:${bar}"><div class="kpi-label">${k}</div><div class="kpi-val ${cls}">${v}</div></div>`).join('');
         drawTrend(ov.trend);
 
-        $('ranking-body').innerHTML = (rank.items || []).map(r => `<tr><td>${r.product_name || r.product_id}</td><td>${r.valid_orders}</td><td>${fmt(r.net_commission)}</td><td>${fmt(r.spend)}</td><td style="color:${r.profit>=0?'#4ade80':'#f87171'}">${fmt(r.profit)}</td></tr>`).join('') || '<tr><td colspan="5" style="color:var(--muted)">暂无数据</td></tr>';
-        $('pnl-body').innerHTML = (pnl.items || []).map(r => `<tr><td>${r.account_name}</td><td>${r.valid_orders}</td><td>${fmt(r.net_commission)}</td><td>${fmt(r.spend)}</td><td style="color:${r.profit>=0?'#4ade80':'#f87171'}">${fmt(r.profit)}</td><td>${r.roi.toFixed(2)}</td></tr>`).join('') || '<tr><td colspan="6" style="color:var(--muted)">暂无数据</td></tr>';
+        $('ranking-body').innerHTML = (rank.items || []).map(r => `<tr><td><strong>${r.product_name || r.product_id}</strong></td><td>${r.valid_orders}</td><td>${fmt(r.net_commission)}</td><td>${fmt(r.spend)}</td><td style="font-weight:700;color:${r.profit>=0?'var(--ok)':'var(--bad)'}">${fmt(r.profit)}</td></tr>`).join('') || '<tr><td colspan="5" class="empty">暂无榜单数据</td></tr>';
+        $('pnl-body').innerHTML = (pnl.items || []).map(r => `<tr><td><strong>${r.account_name}</strong></td><td>${r.valid_orders}</td><td>${fmt(r.net_commission)}</td><td>${fmt(r.spend)}</td><td style="font-weight:700;color:${r.profit>=0?'var(--ok)':'var(--bad)'}">${fmt(r.profit)}</td><td><span class="pill info">${r.roi.toFixed(2)}</span></td></tr>`).join('') || '<tr><td colspan="6" class="empty">暂无盈亏数据</td></tr>';
 
         $('p-group').innerHTML = '<option value="">默认分组</option>' + (groups.items || []).map(g => `<option value="${g.id}">${g.name} (${g.product_count})</option>`).join('');
-        $('mine-body').innerHTML = (mine.items || []).map(m => `<tr><td>${m.ext_product_id}</td><td>${m.product_name}</td><td>${fmt(m.price)}</td><td>${(m.commission_rate*100).toFixed(1)}%</td><td>${m.group_name||'-'}</td><td>${m.material_count}</td><td><span class="pill info">${m.push_status}</span></td><td><button class="btn sm" onclick="markPush('${m.ext_product_id}')">入推送</button> <button class="btn sm" onclick="delMine(${m.id})">移除</button></td></tr>`).join('') || '<tr><td colspan="8" style="color:var(--muted)">暂无选品</td></tr>';
-        $('pool-body').innerHTML = (pool.items || []).map(p => `<tr><td>${p.product_id}</td><td>${p.name}</td><td>${p.category1||'-'}</td><td>${p.shop_name||'-'}</td><td>${fmt(p.price)}</td><td>${(p.commission_rate*100).toFixed(1)}%</td><td>${p.source}</td></tr>`).join('') || '<tr><td colspan="7" style="color:var(--muted)">暂无商品池记录</td></tr>';
+        $('mine-body').innerHTML = (mine.items || []).map(m => `<tr><td><span class="code">${m.ext_product_id}</span></td><td>${m.product_name}</td><td>${fmt(m.price)}</td><td><span class="pill ok">${(m.commission_rate*100).toFixed(1)}%</span></td><td>${m.group_name||'-'}</td><td>${m.material_count}</td><td><span class="pill info">${m.push_status}</span></td><td><button class="btn sm" onclick="markPush('${m.ext_product_id}')">入队列</button> <button class="btn sm danger" onclick="delMine(${m.id})">移除</button></td></tr>`).join('') || '<tr><td colspan="8" class="empty">暂无已选商品</td></tr>';
+        $('pool-body').innerHTML = (pool.items || []).map(p => `<tr><td><span class="code">${p.product_id}</span></td><td>${p.name}</td><td>${p.category1||'-'}</td><td>${p.shop_name||'-'}</td><td>${fmt(p.price)}</td><td>${(p.commission_rate*100).toFixed(1)}%</td><td><span class="pill info">${p.source}</span></td></tr>`).join('') || '<tr><td colspan="7" class="empty">商品池为空</td></tr>';
 
         $('rules-body').innerHTML = (rules.rules || []).map(r => `<tr>
-          <td><span class="code">${r.category}</span></td><td>${r.name}</td>
-          <td><span class="pill ${r.enabled?'ok':'warn'}">${r.enabled?'启用':'停用'}</span></td>
+          <td><span class="code">${r.category}</span></td><td><strong>${r.name}</strong></td>
+          <td><span class="pill ${r.enabled?'ok':'warn'}">${r.enabled?'已启用':'已停用'}</span></td>
           <td><span class="pill ${r.dry_run?'info':'bad'}">${r.dry_run?'干跑':'真实'}</span></td>
-          <td><textarea id="rcfg-${r.category}" rows="2" style="min-width:260px;">${JSON.stringify(r.config_json)}</textarea></td>
-          <td><div style="display:flex;gap:4px;flex-wrap:wrap;">
-            <button class="btn sm" onclick="saveRule('${r.category}',${r.enabled},${r.dry_run})">存参数</button>
+          <td><textarea id="rcfg-${r.category}" rows="2" style="min-width:270px;">${JSON.stringify(r.config_json)}</textarea></td>
+          <td><div style="display:flex;gap:5px;flex-wrap:wrap;">
+            <button class="btn sm primary" onclick="saveRule('${r.category}',${r.enabled},${r.dry_run})">保存</button>
             <button class="btn sm" onclick="saveRule('${r.category}',${!r.enabled},${r.dry_run})">${r.enabled?'停用':'启用'}</button>
             <button class="btn sm" onclick="saveRule('${r.category}',${r.enabled},${!r.dry_run})">切${r.dry_run?'真实':'干跑'}</button>
           </div></td></tr>`).join('');
-        $('apg-body').innerHTML = (apgs.items || []).map(g => `<tr><td>${g.name}</td><td>${g.roi_multiplier}x / ${g.return_rate_pct}%</td><td>${g.target_materials}</td><td><button class="btn sm" onclick="delPlanGroup(${g.id})">删</button></td></tr>`).join('') || '<tr><td colspan="4" style="color:var(--muted)">暂无方案</td></tr>';
-        $('al-body').innerHTML = (alerts.items || []).map(a => `<tr><td>${a.name}</td><td>${a.rule_type}</td><td><span class="pill ${a.level==='critical'?'bad':'warn'}">${a.level}</span></td><td>${a.enabled?'启用':'停用'}</td><td><button class="btn sm" onclick="delAlert(${a.id})">删</button></td></tr>`).join('') || '<tr><td colspan="5" style="color:var(--muted)">暂无告警规则</td></tr>';
-        $('plans-body').innerHTML = (spend.items || []).map(p => `<tr><td>${p.ad_id}</td><td>${p.plan_name}</td><td>${p.account_name}</td><td><span class="pill ${p.status==='delivering'?'ok':'warn'}">${p.status}</span></td><td>${fmt(p.budget)}</td><td>${fmt(p.spend)}</td><td>${p.actual_roi.toFixed(2)}</td><td><button class="btn sm" onclick="rebuildPlan('${p.ad_id}')">降10%重建</button></td></tr>`).join('') || '<tr><td colspan="8" style="color:var(--muted)">暂无计划</td></tr>';
-        $('actions-body').innerHTML = (rules.actions || []).map(a => `<tr><td>${a.created_at.slice(0,19)}</td><td>${a.category}</td><td>${a.ad_id}</td><td>${a.action}</td><td>${a.reason}</td><td><span class="pill ${a.dry_run?'info':'ok'}">${a.result}</span></td></tr>`).join('') || '<tr><td colspan="6" style="color:var(--muted)">暂无执行记录</td></tr>';
+        $('apg-body').innerHTML = (apgs.items || []).map(g => `<tr><td><strong>${g.name}</strong></td><td>${g.roi_multiplier}x / ${g.return_rate_pct}%</td><td>${g.target_materials}</td><td><button class="btn sm danger" onclick="delPlanGroup(${g.id})">删除</button></td></tr>`).join('') || '<tr><td colspan="4" class="empty">暂无自动化方案</td></tr>';
+        $('al-body').innerHTML = (alerts.items || []).map(a => `<tr><td><strong>${a.name}</strong></td><td>${a.rule_type}</td><td><span class="pill ${a.level==='critical'?'bad':'warn'}">${a.level}</span></td><td>${a.enabled?'启用':'停用'}</td><td><button class="btn sm danger" onclick="delAlert(${a.id})">删除</button></td></tr>`).join('') || '<tr><td colspan="5" class="empty">暂无告警规则</td></tr>';
+        $('plans-body').innerHTML = (spend.items || []).map(p => `<tr><td><span class="code">${p.ad_id}</span></td><td>${p.plan_name}</td><td>${p.account_name}</td><td><span class="pill ${p.status==='delivering'?'ok':'warn'}">${p.status}</span></td><td>${fmt(p.budget)}</td><td>${fmt(p.spend)}</td><td><strong>${p.actual_roi.toFixed(2)}</strong></td><td><button class="btn sm indigo" onclick="rebuildPlan('${p.ad_id}')">降10%重建</button></td></tr>`).join('') || '<tr><td colspan="8" class="empty">暂无投放计划</td></tr>';
+        $('actions-body').innerHTML = (rules.actions || []).map(a => `<tr><td style="color:var(--muted)">${a.created_at.slice(0,19)}</td><td><span class="code">${a.category}</span></td><td>${a.ad_id}</td><td>${a.action}</td><td>${a.reason}</td><td><span class="pill ${a.dry_run?'info':'ok'}">${a.result}</span></td></tr>`).join('') || '<tr><td colspan="6" class="empty">暂无执行记录</td></tr>';
 
         $('qc-appid').value = qcApp.app_id || '';
         $('qc-redir').value = qcApp.redirect_uri || '';
-        $('qc-app-status').textContent = qcApp.configured ? `已配置 AppID=${qcApp.app_id} · Token=${qcApp.has_access_token ? '已就绪' : '待授权'}` : '尚未配置千川 OpenAPI AppID / Secret（本地模式仍可正常管理数据与规则）';
-        $('acc-body').innerHTML = (accs.items || []).map(a => `<tr><td>${a.advertiser_id}</td><td>${a.name}</td><td>${a.douyin_id||'-'}</td><td style="color:${a.balance<a.balance_threshold?'#f87171':'#4ade80'}">${fmt(a.balance)}</td><td>${fmt(a.balance_threshold)}</td><td>${a.today_published}/${a.daily_publish_limit}</td><td><span class="pill ${a.enabled?'ok':'warn'}">${a.enabled?'启用':'停用'}</span></td><td><button class="btn sm" onclick="toggleAcc('${a.advertiser_id}',${!a.enabled})">${a.enabled?'停用':'启用'}</button></td></tr>`).join('') || '<tr><td colspan="8" style="color:var(--muted)">暂无账户</td></tr>';
+        $('qc-app-status').textContent = qcApp.configured ? `已配置 AppID = ${qcApp.app_id} · Token 状态：${qcApp.has_access_token ? '已就绪' : '等待授权'}` : '未配置千川开放平台凭据（本地离线模式仍可完整使用所有管理与规则功能）';
+        $('acc-body').innerHTML = (accs.items || []).map(a => `<tr><td><span class="code">${a.advertiser_id}</span></td><td><strong>${a.name}</strong></td><td>${a.douyin_id||'-'}</td><td style="font-weight:700;color:${a.balance<a.balance_threshold?'var(--bad)':'var(--ok)'}">${fmt(a.balance)}</td><td>${fmt(a.balance_threshold)}</td><td>${a.today_published} / ${a.daily_publish_limit}</td><td><span class="pill ${a.enabled?'ok':'warn'}">${a.enabled?'启用':'停用'}</span></td><td><button class="btn sm" onclick="toggleAcc('${a.advertiser_id}',${!a.enabled})">${a.enabled?'停用':'启用'}</button></td></tr>`).join('') || '<tr><td colspan="8" class="empty">暂无账户</td></tr>';
 
         const fc = deps.ffmpeg_capabilities || {};
-        $('deps-box').innerHTML = `FFmpeg: <span class="pill ${deps.ffmpeg?'ok':'bad'}">${deps.ffmpeg ? (fc.recommended_encoder || 'OK') : '未找到'}</span> · xfade: <span class="pill ${fc.supports_xfade?'ok':'warn'}">${fc.supports_xfade?'支持':'降级'}</span> · PP-OCRv4 ONNX: <span class="pill ${deps.ocr_model?'ok':'bad'}">${deps.ocr_model?'已就绪':'缺失'}</span> · Browser: <span class="pill ${deps.chrome?'ok':'warn'}">${deps.chrome?'已找到':'未找到'}</span> · 默认输出: <span class="code">${deps.output_dir}</span>`;
-        $('lib-body').innerHTML = (lib.items || []).map(x => `<tr><td><span class="pill info">${x.kind}</span></td><td>${x.name}</td><td style="font-size:11px;">${x.file_path}</td><td>${x.created_at.slice(0,16)}</td><td><button class="btn sm" onclick="delLib(${x.id})">删除</button></td></tr>`).join('') || '<tr><td colspan="5" style="color:var(--muted)">暂无资产</td></tr>';
+        $('deps-box').innerHTML = `
+          <div class="dep-chip">FFmpeg 编码 <span class="pill ${deps.ffmpeg?'ok':'bad'}">${deps.ffmpeg ? (fc.recommended_encoder || '已就绪') : '未安装'}</span></div>
+          <div class="dep-chip">转场滤镜 xfade <span class="pill ${fc.supports_xfade?'ok':'warn'}">${fc.supports_xfade?'支持':'回退模式'}</span></div>
+          <div class="dep-chip">PP-OCRv4 模型 <span class="pill ${deps.ocr_model?'ok':'bad'}">${deps.ocr_model?'已就绪':'缺失'}</span></div>
+          <div class="dep-chip">自动化浏览器 <span class="pill ${deps.chrome?'ok':'warn'}">${deps.chrome?'已就绪':'未找到'}</span></div>
+          <div class="dep-chip">默认输出 <span class="code">${deps.output_dir}</span></div>
+        `;
+        $('lib-body').innerHTML = (lib.items || []).map(x => `<tr><td><span class="pill info">${x.kind}</span></td><td><strong>${x.name}</strong></td><td style="font-size:11.5px;color:var(--muted)">${x.file_path}</td><td>${x.created_at.slice(0,16)}</td><td><button class="btn sm danger" onclick="delLib(${x.id})">删除</button></td></tr>`).join('') || '<tr><td colspan="5" class="empty">暂无入库资产</td></tr>';
 
         $('dm-en').checked = !!(dm.config && dm.config.enabled);
         $('dm-mode').value = (dm.config && dm.config.mode) || 'round_robin';
@@ -584,59 +1007,62 @@
         $('dm-times').value = ((dm.config && dm.config.schedule_times) || []).join(',');
         $('dm-auto').checked = !!(dm.config && dm.config.auto_publish);
         $('dm-dry').checked = dm.config ? !!dm.config.dry_run : true;
-        $('dm-status').textContent = `状态: ${dm.config.enabled?'运行中':'已停止'} | 繁忙:${dm.busy} | 累计调度:${dm.runs_count} | 最近心跳:${dm.last_tick_at||'-'}\n` + (dm.recent_logs || []).slice(-6).join('\n');
-        $('quota-bar').innerHTML = (quotas.items || []).map(q => `<span class="pill ${q.eligible?'ok':'warn'}">${q.account_name}: 剩余 ${q.remaining}/${q.daily_limit}</span>`).join('');
-        $('pub-body').innerHTML = (pubs.items || []).map(p => `<tr><td>${p.published_at.slice(0,19)}</td><td>${p.account_name}</td><td>${p.product_id||'-'}</td><td>${p.title}</td><td>${p.aweme_id||'-'}</td><td><span class="pill info">${p.status}</span></td><td style="font-size:11px;">${p.video_path}</td></tr>`).join('') || '<tr><td colspan="7" style="color:var(--muted)">暂无发布记录</td></tr>';
+        $('dm-status').textContent = `运行状态：${dm.config.enabled?'● 运行中':'○ 已停止'} | 总线繁忙：${dm.busy} | 累计调度：${dm.runs_count} 次 | 最近心跳：${dm.last_tick_at||'-'}\n` + ((dm.recent_logs || []).slice(-6).join('\n') || '（暂无守护日志）');
+        $('quota-bar').innerHTML = (quotas.items || []).map(q => `<span class="pill ${q.eligible?'ok':'warn'}">${q.account_name} · 今日剩余 ${q.remaining}/${q.daily_limit}</span>`).join('');
+        $('pub-body').innerHTML = (pubs.items || []).map(p => `<tr><td style="color:var(--muted)">${p.published_at.slice(0,19)}</td><td><strong>${p.account_name}</strong></td><td>${p.product_id||'-'}</td><td>${p.title}</td><td><span class="code">${p.aweme_id||'-'}</span></td><td><span class="pill info">${p.status}</span></td><td style="font-size:11.5px;color:var(--muted)">${p.video_path}</td></tr>`).join('') || '<tr><td colspan="7" class="empty">暂无发布记录</td></tr>';
 
-        $('words-body').innerHTML = (words.items || []).map(w => `<tr><td>${w.word}</td><td>${w.category}</td><td><span class="pill bad">${w.level}</span></td><td><button class="btn sm" onclick="delBl('words',${w.id})">删</button></td></tr>`).join('');
-        $('inf-body').innerHTML = (infs.items || []).map(x => `<tr><td>${x.name}</td><td><span class="pill bad">${x.level}</span></td><td>${x.reason}</td><td><button class="btn sm" onclick="delBl('influencers',${x.id})">删</button></td></tr>`).join('') || '<tr><td colspan="4" style="color:var(--muted)">暂无高危达人</td></tr>';
-        $('bp-body').innerHTML = (blProds.items || []).map(x => `<tr><td>${x.product_id}</td><td><span class="pill bad">${x.level}</span></td><td>${x.reason}</td><td><button class="btn sm" onclick="delBl('products',${x.id})">删</button></td></tr>`).join('') || '<tr><td colspan="4" style="color:var(--muted)">暂无违规商品</td></tr>';
-        $('msg-body').innerHTML = (msgs.items || []).map(m => `<tr><td>${m.group_name}</td><td><span class="pill ${m.level==='warning'?'warn':'info'}">${m.level}</span></td><td>${m.title}</td><td>${m.body}</td><td>${m.is_read?'已读':'未读'}</td><td>${m.created_at.slice(0,19)}</td></tr>`).join('') || '<tr><td colspan="6" style="color:var(--muted)">暂无消息</td></tr>';
-      } catch (e) { toast('刷新失败: ' + e.message); }
+        $('words-body').innerHTML = (words.items || []).map(w => `<tr><td><strong>${w.word}</strong></td><td>${w.category}</td><td><span class="pill bad">${w.level}</span></td><td><button class="btn sm danger" onclick="delBl('words',${w.id})">删除</button></td></tr>`).join('');
+        $('inf-body').innerHTML = (infs.items || []).map(x => `<tr><td><strong>${x.name}</strong></td><td><span class="pill bad">${x.level}</span></td><td>${x.reason}</td><td><button class="btn sm danger" onclick="delBl('influencers',${x.id})">删除</button></td></tr>`).join('') || '<tr><td colspan="4" class="empty">暂无高危达人</td></tr>';
+        $('bp-body').innerHTML = (blProds.items || []).map(x => `<tr><td><span class="code">${x.product_id}</span></td><td><span class="pill bad">${x.level}</span></td><td>${x.reason}</td><td><button class="btn sm danger" onclick="delBl('products',${x.id})">删除</button></td></tr>`).join('') || '<tr><td colspan="4" class="empty">暂无违规商品</td></tr>';
+        $('msg-body').innerHTML = (msgs.items || []).map(m => `<tr><td><span class="pill info">${m.group_name}</span></td><td><span class="pill ${m.level==='warning'?'warn':'info'}">${m.level}</span></td><td><strong>${m.title}</strong></td><td>${m.body}</td><td>${m.is_read?'已读':'未读'}</td><td style="color:var(--muted)">${m.created_at.slice(0,19)}</td></tr>`).join('') || '<tr><td colspan="6" class="empty">暂无消息通知</td></tr>';
+      } catch (e) { toast('刷新失败：' + e.message); }
     }
 
-    async function seedDemo() { await api('/demo/seed', { method: 'POST' }); toast('演示数据已填充'); refreshAll(); }
+    async function seedDemo() { await api('/demo/seed', { method: 'POST' }); toast('演示数据已填充，看板已更新'); refreshAll(); }
     async function quickAddProduct() {
-      const pid = $('p-id').value.trim(); if (!pid) return toast('请填写商品ID');
+      const pid = $('p-id').value.trim(); if (!pid) return toast('请先输入商品 ID');
       const gid = $('p-group').value ? Number($('p-group').value) : null;
       await api('/products/mine/batch', { method: 'POST', body: JSON.stringify({ group_id: gid, items: [{ productId: pid, productName: $('p-name').value.trim(), price: Number($('p-price').value||0), commission_rate: Number($('p-comm').value||0) }] }) });
-      toast('已加入选品'); refreshAll();
+      $('p-id').value=''; $('p-name').value=''; toast('商品已加入我的选品'); refreshAll();
     }
     async function importProducts() {
-      const r = await api('/products/import', { method: 'POST', body: JSON.stringify({ file_path: $('imp-path').value.trim() }) });
-      toast(`导入完成: 新增 ${r.inserted}, 跳过 ${r.skipped}, 无效 ${r.invalid}`); refreshAll();
+      try {
+        const r = await api('/products/import', { method: 'POST', body: JSON.stringify({ file_path: $('imp-path').value.trim() }) });
+        toast(`导入完成：新增 ${r.inserted} 条，跳过 ${r.skipped} 条`); refreshAll();
+      } catch (e) { toast(e.message); }
     }
-    async function createGroup() { await api('/products/groups', { method: 'POST', body: JSON.stringify({ name: $('grp-name').value.trim() }) }); $('grp-name').value=''; toast('分组已创建'); refreshAll(); }
+    async function createGroup() { const n = $('grp-name').value.trim(); if (!n) return toast('请输入分组名'); await api('/products/groups', { method: 'POST', body: JSON.stringify({ name: n }) }); $('grp-name').value=''; toast('分组已创建'); refreshAll(); }
     async function markPush(pid) { await api('/push/mark', { method: 'POST', body: JSON.stringify({ product_ids: [pid], status: 'queued' }) }); toast('已加入推送队列'); refreshAll(); }
     async function claimPush() { const r = await api('/push/claim', { method: 'POST', body: JSON.stringify({ limit: 20 }) }); toast(`已领取 ${r.claimed} 条待合成商品`); refreshAll(); }
     async function delMine(id) { await api('/products/mine/' + id, { method: 'DELETE' }); toast('已移除'); refreshAll(); }
 
     async function saveRule(cat, enabled, dry_run) {
-      let cfg; try { cfg = JSON.parse($('rcfg-' + cat).value); } catch { return toast('JSON 格式有误'); }
+      let cfg; try { cfg = JSON.parse($('rcfg-' + cat).value); } catch { return toast('参数 JSON 格式有误，请检查括号与引号'); }
       await api('/qianchuan/auto-rules/' + cat, { method: 'PUT', body: JSON.stringify({ enabled, dry_run, config_json: cfg }) });
       toast(`规则 ${cat} 已保存`); refreshAll();
     }
-    async function evalRules(dry) { const r = await api('/qianchuan/auto-rules/eval', { method: 'POST', body: JSON.stringify({ dry_run: dry }) }); toast(`评估完成: 命中 ${r.triggered_count} 条`); refreshAll(); }
-    async function rebuildPlan(adId) { const r = await api('/qianchuan/plans/rebuild', { method: 'POST', body: JSON.stringify({ ad_id: adId, roi_drop_pct: 10, dry_run: false }) }); toast(`重建成功: ${r.new_ad_id} (ROI ${r.new_roi})`); refreshAll(); }
+    async function evalRules(dry) { const r = await api('/qianchuan/auto-rules/eval', { method: 'POST', body: JSON.stringify({ dry_run: dry }) }); toast(`评估完成：共命中 ${r.triggered_count} 条`); refreshAll(); }
+    async function rebuildPlan(adId) { try { const r = await api('/qianchuan/plans/rebuild', { method: 'POST', body: JSON.stringify({ ad_id: adId, roi_drop_pct: 10, dry_run: false }) }); toast(`重建成功：${r.new_ad_id} (新 ROI ${r.new_roi})`); refreshAll(); } catch (e) { toast(e.message); } }
     async function addPlanGroup() {
       await api('/qianchuan/auto-plan/groups', { method: 'POST', body: JSON.stringify({ id: 0, name: $('apg-name').value.trim() || '新方案', enabled: true, account_ids: [], roi_multiplier: Number($('apg-mul').value||1), return_rate_pct: Number($('apg-ret').value||15), wait_minutes: 15, check_interval_min: 5, timeout_min: 120, target_materials: Number($('apg-mat').value||10), reuse_public_materials: 'follow', updated_at: '' }) });
       $('apg-name').value=''; toast('方案已创建'); refreshAll();
     }
     async function delPlanGroup(id) { await api('/qianchuan/auto-plan/groups/' + id, { method: 'DELETE' }); refreshAll(); }
     async function addAlertRule() {
-      await api('/qianchuan/alert-rules', { method: 'POST', body: JSON.stringify({ id: 0, name: $('al-name').value.trim() || '告警规则', rule_type: $('al-type').value, level: $('al-lvl').value, window: 'today', silence_minutes: 30, enabled: true, params_json: {}, hit_count: 0, updated_at: '' }) });
+      await api('/qianchuan/alert-rules', { method: 'POST', body: JSON.stringify({ id: 0, name: $('al-name').value.trim() || '新告警规则', rule_type: $('al-type').value, level: $('al-lvl').value, window: 'today', silence_minutes: 30, enabled: true, params_json: {}, hit_count: 0, updated_at: '' }) });
       $('al-name').value=''; toast('告警规则已创建'); refreshAll();
     }
     async function delAlert(id) { await api('/qianchuan/alert-rules/' + id, { method: 'DELETE' }); refreshAll(); }
 
     async function saveQcApp() {
       await api('/qianchuan/app', { method: 'PUT', body: JSON.stringify({ app_id: $('qc-appid').value, secret: $('qc-secret').value, access_token: $('qc-token').value, redirect_uri: $('qc-redir').value }) });
-      toast('千川开放平台配置已保存'); refreshAll();
+      toast('开放平台凭据已保存'); refreshAll();
     }
     async function openQcAuth() { try { const r = await api('/qianchuan/authorize-url'); window.open(r.url, '_blank'); } catch (e) { toast(e.message); } }
-    async function syncBalance() { const r = await api('/qianchuan/accounts/sync-balance', { method: 'POST', body: '{}' }); toast(`同步完成: ${r.synced}/${r.total}` + (r.errors.length ? ' · ' + r.errors[0] : '')); refreshAll(); }
+    async function syncBalance() { const r = await api('/qianchuan/accounts/sync-balance', { method: 'POST', body: '{}' }); toast(`同步结果：${r.synced}/${r.total}` + (r.errors.length ? ' · ' + r.errors[0] : '')); refreshAll(); }
     async function addAccount() {
-      await api('/qianchuan/accounts', { method: 'POST', body: JSON.stringify({ id: 0, advertiser_id: $('acc-id').value.trim(), name: $('acc-name').value.trim(), company: '', douyin_id: $('acc-dy').value.trim(), auth_status: 'authorized', balance: Number($('acc-bal').value||0), balance_threshold: Number($('acc-thr').value||500), enabled: true, daily_publish_limit: Number($('acc-lim').value||10), today_published: 0, paused: false, risk_block_until: null, token_expires_at: null, updated_at: '' }) });
+      const id = $('acc-id').value.trim(), name = $('acc-name').value.trim(); if (!id || !name) return toast('请填写广告主 ID 与名称');
+      await api('/qianchuan/accounts', { method: 'POST', body: JSON.stringify({ id: 0, advertiser_id: id, name, company: '', douyin_id: $('acc-dy').value.trim(), auth_status: 'authorized', balance: Number($('acc-bal').value||0), balance_threshold: Number($('acc-thr').value||500), enabled: true, daily_publish_limit: Number($('acc-lim').value||10), today_published: 0, paused: false, risk_block_until: null, token_expires_at: null, updated_at: '' }) });
       toast('账户已保存'); refreshAll();
     }
     async function toggleAcc(id, en) { await api(`/qianchuan/accounts/${id}/toggle`, { method: 'POST', body: JSON.stringify({ enabled: en }) }); refreshAll(); }
@@ -644,9 +1070,9 @@
     function showOut(id, data) { const el = $(id); el.style.display = 'block'; el.textContent = JSON.stringify(data, null, 2); }
     async function runTextclean() { try { showOut('tc-res', await api('/studio/textclean', { method: 'POST', body: JSON.stringify({ input: $('tc-in').value.trim(), output_dir: $('tc-out').value.trim() || null, dry_run: $('tc-dry').checked, inplace: $('tc-inp').checked }) })); toast('去文字处理完成'); } catch (e) { toast(e.message); } }
     async function runProbe() { try { showOut('pr-res', await api('/studio/probe', { method: 'POST', body: JSON.stringify({ path: $('pr-file').value.trim() }) })); } catch (e) { toast(e.message); } }
-    async function runP2v() { try { toast('正在渲染 P2V...'); showOut('p2v-res', await api('/studio/p2v', { method: 'POST', body: JSON.stringify({ input: $('p2v-in').value.trim(), output: $('p2v-out').value.trim() || null, title: $('p2v-title').value.trim() || null, bgm_path: $('p2v-bgm').value.trim() || null, opening_video: $('p2v-open').value.trim() || null, sticker_path: $('p2v-stick').value.trim() || null, collage: $('p2v-col').checked, collage_template: $('p2v-tpl').value ? Number($('p2v-tpl').value) : null }) })); toast('P2V 渲染成功'); } catch (e) { toast(e.message); } }
-    async function runMosaic() { try { toast('正在渲染拼图视频...'); showOut('mos-res', await api('/studio/mosaic', { method: 'POST', body: JSON.stringify({ input: $('mos-in').value.trim(), output: $('mos-out').value.trim() || null, layout: $('mos-lay').value, title: $('mos-title').value.trim() || null, selling_point: $('mos-sell').value.trim() || null }) })); toast('拼图渲染成功'); } catch (e) { toast(e.message); } }
-    async function addLibAsset() { await api('/materials/library', { method: 'POST', body: JSON.stringify({ kind: $('lib-kind').value, name: $('lib-name').value.trim(), file_path: $('lib-path').value.trim() }) }); $('lib-name').value=''; $('lib-path').value=''; toast('素材已入库'); refreshAll(); }
+    async function runP2v() { try { toast('正在渲染图转视频...'); showOut('p2v-res', await api('/studio/p2v', { method: 'POST', body: JSON.stringify({ input: $('p2v-in').value.trim(), output: $('p2v-out').value.trim() || null, title: $('p2v-title').value.trim() || null, bgm_path: $('p2v-bgm').value.trim() || null, opening_video: $('p2v-open').value.trim() || null, sticker_path: $('p2v-stick').value.trim() || null, collage: $('p2v-col').checked, collage_template: $('p2v-tpl').value ? Number($('p2v-tpl').value) : null }) })); toast('图转视频渲染完成'); } catch (e) { toast(e.message); } }
+    async function runMosaic() { try { toast('正在渲染多宫格拼图视频...'); showOut('mos-res', await api('/studio/mosaic', { method: 'POST', body: JSON.stringify({ input: $('mos-in').value.trim(), output: $('mos-out').value.trim() || null, layout: $('mos-lay').value, title: $('mos-title').value.trim() || null, selling_point: $('mos-sell').value.trim() || null }) })); toast('拼图视频渲染完成'); } catch (e) { toast(e.message); } }
+    async function addLibAsset() { const n = $('lib-name').value.trim(); if (!n) return toast('请填写素材名称'); await api('/materials/library', { method: 'POST', body: JSON.stringify({ kind: $('lib-kind').value, name: n, file_path: $('lib-path').value.trim() }) }); $('lib-name').value=''; $('lib-path').value=''; toast('资产已入库'); refreshAll(); }
     async function delLib(id) { await api('/materials/library/' + id, { method: 'DELETE' }); refreshAll(); }
 
     async function pubLogin() { try { showOut('pub-res', await api('/studio/publish/login', { method: 'POST', body: JSON.stringify({ port: Number($('pub-port').value||9222), profile: $('pub-prof').value.trim() || 'default' }) })); toast('已唤起登录浏览器'); } catch (e) { toast(e.message); } }
@@ -656,21 +1082,21 @@
       await api('/studio/publish/daemon', { method: 'POST', body: JSON.stringify({ enabled: $('dm-en').checked, mode: $('dm-mode').value, video_dir: $('dm-dir').value.trim(), poll_interval_sec: Number($('dm-sec').value||30), schedule_times: $('dm-times').value.split(',').map(s=>s.trim()).filter(Boolean), cdp_port: Number($('pub-port').value||9222), auto_publish: $('dm-auto').checked, dry_run: $('dm-dry').checked }) });
       toast('守护进程配置已更新'); refreshAll();
     }
-    async function tickDaemon() { const r = await api('/studio/publish/daemon/tick', { method: 'POST', body: '{}' }); toast('立即调度: ' + JSON.stringify(r)); refreshAll(); }
+    async function tickDaemon() { const r = await api('/studio/publish/daemon/tick', { method: 'POST', body: '{}' }); toast('立即调度完成：' + JSON.stringify(r)); refreshAll(); }
 
     async function calcRoi() {
       const r = await api('/roi/calc', { method: 'POST', body: JSON.stringify({ commission_rate: Number($('roi-comm').value), return_rate_pct: Number($('roi-ret').value), multiplier: Number($('roi-mul').value), price: Number($('roi-price').value), product_id: $('roi-pid').value, name_template: $('roi-tpl').value }) });
-      $('roi-out').innerHTML = `<div>保本 ROI：<strong>${r.base_roi}</strong> · 目标 ROI：<strong>${r.target_roi}</strong> · 单笔净佣：<strong>${fmt(r.net_commission_per_order)}</strong></div><div style="margin-top:6px;">计划名：<span class="code">${r.rendered_plan_name}</span></div>`;
+      $('roi-out').innerHTML = `保本 ROI：<strong>${r.base_roi}</strong>  |  目标 ROI：<strong>${r.target_roi}</strong>  |  每单预估净佣：<strong>${fmt(r.net_commission_per_order)}</strong>\n\n标准计划名：${r.rendered_plan_name}`;
     }
     async function scanWords() {
       const r = await api('/blacklist/words/scan', { method: 'POST', body: JSON.stringify({ text: $('scan-input').value }) });
-      $('scan-result').innerHTML = r.clean ? '<span class="pill ok">通过：未命中违规词</span>' : `<span class="pill bad">命中 ${r.hit_count} 个违规词</span> ` + r.hits.map(h => `[${h.category}] ${h.word}`).join('、');
+      $('scan-result').innerHTML = r.clean ? '<span class="pill ok">检测通过：未命中任何违规词</span>' : `<span class="pill bad">拦截警告：命中 ${r.hit_count} 个敏感词</span> ` + r.hits.map(h => `【${h.category}】${h.word}`).join('、');
     }
-    async function addWord() { await api('/blacklist/words', { method: 'POST', body: JSON.stringify({ word: $('bw-word').value, category: $('bw-cat').value }) }); $('bw-word').value=''; refreshAll(); }
-    async function addInfluencer() { await api('/blacklist/influencers', { method: 'POST', body: JSON.stringify({ name: $('bi-name').value, reason: $('bi-reason').value }) }); $('bi-name').value=''; refreshAll(); }
-    async function addBlProduct() { await api('/blacklist/products', { method: 'POST', body: JSON.stringify({ product_id: $('bp-id').value, reason: $('bp-reason').value }) }); $('bp-id').value=''; refreshAll(); }
+    async function addWord() { const w = $('bw-word').value.trim(); if (!w) return; await api('/blacklist/words', { method: 'POST', body: JSON.stringify({ word: w, category: $('bw-cat').value }) }); $('bw-word').value=''; refreshAll(); }
+    async function addInfluencer() { const n = $('bi-name').value.trim(); if (!n) return; await api('/blacklist/influencers', { method: 'POST', body: JSON.stringify({ name: n, reason: $('bi-reason').value }) }); $('bi-name').value=''; refreshAll(); }
+    async function addBlProduct() { const id = $('bp-id').value.trim(); if (!id) return; await api('/blacklist/products', { method: 'POST', body: JSON.stringify({ product_id: id, reason: $('bp-reason').value }) }); $('bp-id').value=''; refreshAll(); }
     async function delBl(kind, id) { await api(`/blacklist/${kind}/${id}`, { method: 'DELETE' }); refreshAll(); }
-    async function markAllRead() { await api('/qianchuan/notifications/read', { method: 'POST', body: '{}' }); toast('已全部标为已读'); refreshAll(); }
+    async function markAllRead() { await api('/qianchuan/notifications/read', { method: 'POST', body: '{}' }); toast('消息已全部标为已读'); refreshAll(); }
 
     refreshAll();
   </script>

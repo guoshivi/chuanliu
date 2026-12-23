@@ -16,12 +16,12 @@ pub async fn run_repl(
     let mut json_mode = initial_json;
 
     println!("============================================================");
-    println!("  cli-anything-doubao v{} (Rust Agent-Native Harness)", env!("CARGO_PKG_VERSION"));
+    println!("  川流不息 chuanliu v{} (Rust CLI-Anything Harness)", env!("CARGO_PKG_VERSION"));
     println!("  Type 'help' for commands, 'json on|off' to toggle JSON, 'exit' to quit.");
     println!("============================================================");
 
     loop {
-        let prompt = if json_mode { "doubao[json]> " } else { "doubao> " };
+        let prompt = if json_mode { "chuanliu[json]> " } else { "chuanliu> " };
         match rl.readline(prompt) {
             Ok(line) => {
                 let trimmed = line.trim();
@@ -48,7 +48,7 @@ pub async fn run_repl(
                     _ => {}
                 }
 
-                let mut argv = vec!["cli-anything-doubao".to_string()];
+                let mut argv = vec!["chuanliu".to_string()];
                 if json_mode {
                     argv.push("--json".to_string());
                 }

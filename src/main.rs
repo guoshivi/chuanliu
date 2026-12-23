@@ -1,6 +1,6 @@
 use clap::Parser;
-use cli_anything_doubao::cli::{dispatch, Cli};
-use cli_anything_doubao::output::emit_err;
+use chuanliu::cli::{dispatch, Cli};
+use chuanliu::output::emit_err;
 use std::process::ExitCode;
 
 #[tokio::main]

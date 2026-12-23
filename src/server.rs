@@ -156,7 +156,7 @@ pub async fn serve(cfg: AppConfig, db: Database, host: &str, port: u16) -> Resul
     state.daemon.spawn_background();
     let router = build_router(state);
     let listener = tokio::net::TcpListener::bind(addr).await?;
-    println!("cli-anything-doubao server listening on http://{}", addr);
+    println!("川流不息 (chuanliu) server listening on http://{}", addr);
     axum::serve(listener, router).await?;
     Ok(())
 }
@@ -168,7 +168,8 @@ async fn index_html() -> Html<&'static str> {
 async fn health() -> impl IntoResponse {
     Json(json!({
         "code": 0,
-        "app": "cli-anything-doubao",
+        "app": "chuanliu",
+        "name": "川流不息",
         "version": env!("CARGO_PKG_VERSION"),
         "time": now_iso()
     }))
@@ -642,7 +643,7 @@ async fn extension_latest() -> impl IntoResponse {
 }
 
 async fn app_version() -> impl IntoResponse {
-    Json(api_ok(json!({ "version": env!("CARGO_PKG_VERSION"), "notes": "cli-anything-doubao Rust native harness" })))
+    Json(api_ok(json!({ "version": env!("CARGO_PKG_VERSION"), "notes": "川流不息 (Chuanliu) Rust 本地工作台" })))
 }
 
 async fn list_materials(State(st): State<AppState>) -> impl IntoResponse {
@@ -890,7 +891,7 @@ async fn qc_app_set(State(st): State<AppState>, Json(body): Json<Value>) -> impl
 
 async fn qc_authorize_url(State(st): State<AppState>) -> impl IntoResponse {
     let app = load_qc_app(&st.db);
-    match app.build_authorize_url("doubao_local_rust") {
+    match app.build_authorize_url("chuanliu_local_rust") {
         Ok(url) => Json(api_ok(json!({ "url": url }))),
         Err(e) => Json(api_err(400, &e.to_string())),
     }

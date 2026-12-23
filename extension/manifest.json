@@ -1,7 +1,7 @@
 ﻿{
   "manifest_version": 3,
-  "name": "抖包选品辅助 (Local Rust)",
-  "short_name": "抖包选品Rust",
+  "name": "川流不息 · 选品辅助",
+  "short_name": "川流不息",
   "version": "2.9.19",
   "description": "在巨量百应/罗盘/抖音/考古加页面采集商品与带货视频，支持高危达人判定、批量添加素材、素材库管理与版本自动更新。",
   "minimum_chrome_version": "111",
@@ -143,7 +143,7 @@
     }
   ],
   "action": {
-    "default_title": "抖包选品辅助",
+    "default_title": "川流不息 · 选品辅助",
     "default_popup": "src/popup/popup.html",
     "default_icon": {
       "16": "icons/icon16.png",
